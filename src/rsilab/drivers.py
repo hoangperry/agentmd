@@ -1,0 +1,554 @@
+"""Execution drivers for real Antigravity (`agy`) CLI and deterministic offline MockDriver."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from rsilab.models import HarnessSnapshot
+
+DEFAULT_EXEC_MODEL = "gemini-4-carbon-low"
+DEFAULT_META_MODEL = "gemini-4-neon-high"
+
+
+@dataclass
+class DriverOutput:
+    """Normalized execution output from an executor or meta-evolver invocation."""
+
+    status: str
+    exit_code: int
+    response: str
+    duration_seconds: float
+    num_turns: int
+    input_tokens: int
+    output_tokens: int
+    thinking_tokens: int
+    cache_read_tokens: int
+    total_tokens: int
+    error_excerpt: str = ""
+    raw_stdout: str = ""
+    raw_stderr: str = ""
+    simulated_grade: dict[str, Any] | None = None
+
+
+class Driver(Protocol):
+    """Protocol implemented by both AgyDriver and MockDriver."""
+
+    name: str
+
+    def run_task(
+        self,
+        workspace_dir: Path,
+        prompt: str,
+        model: str,
+        timeout_sec: int,
+        env: dict[str, str],
+        task_id: str,
+        harness: HarnessSnapshot,
+    ) -> DriverOutput: ...
+
+    def run_meta(
+        self,
+        work_dir: Path,
+        prompt: str,
+        model: str,
+        timeout_sec: int,
+        round_index: int,
+        current_harness: HarnessSnapshot,
+    ) -> DriverOutput: ...
+
+
+class AgyDriver:
+    """Real Antigravity CLI driver using the verified sandboxed non-interactive contract."""
+
+    name = "agy"
+
+    def __init__(self, agy_bin: str = "agy") -> None:
+        self.agy_bin = agy_bin
+
+    def build_command(self, model: str, timeout_sec: int, prompt: str) -> list[str]:
+        """Build exact verified `agy` CLI invocation with `-p <prompt>` strictly last."""
+        return [
+            self.agy_bin,
+            "--sandbox",
+            "--disable-slash-commands",
+            "--mode",
+            "accept-edits",
+            "--output-format",
+            "json",
+            "--model",
+            model,
+            "--print-timeout",
+            f"{int(timeout_sec)}s",
+            "-p",
+            prompt,
+        ]
+
+    @staticmethod
+    def parse_agy_json(stdout: str) -> dict[str, Any] | None:
+        """Strictly parse `agy` JSON output with fallback scan for preamble noise."""
+        text = (stdout or "").strip()
+        if not text:
+            return None
+
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+        # Fallback 1: scan lines from the end for a standalone JSON object line.
+        for line in reversed(text.splitlines()):
+            candidate = line.strip()
+            if candidate.startswith("{") and candidate.endswith("}"):
+                try:
+                    parsed = json.loads(candidate)
+                    if isinstance(parsed, dict):
+                        return parsed
+                except json.JSONDecodeError:
+                    continue
+
+        # Fallback 2: scan for last balanced JSON object in multiline output.
+        end_idx = text.rfind("}")
+        if end_idx != -1:
+            start_positions = [i for i, ch in enumerate(text[:end_idx]) if ch == "{"]
+            for start_idx in reversed(start_positions):
+                snippet = text[start_idx : end_idx + 1]
+                try:
+                    parsed = json.loads(snippet)
+                    if isinstance(parsed, dict) and (
+                        "status" in parsed or "response" in parsed or "usage" in parsed
+                    ):
+                        return parsed
+                except json.JSONDecodeError:
+                    continue
+
+        return None
+
+    def _invoke(
+        self,
+        cwd: Path,
+        prompt: str,
+        model: str,
+        timeout_sec: int,
+        extra_env: dict[str, str] | None = None,
+    ) -> DriverOutput:
+        cmd = self.build_command(model=model, timeout_sec=timeout_sec, prompt=prompt)
+        merged_env = os.environ.copy()
+        if extra_env:
+            merged_env.update(extra_env)
+
+        started = time.monotonic()
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=str(cwd),
+                env=merged_env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec + 15,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            elapsed = round(time.monotonic() - started, 3)
+            return DriverOutput(
+                status="TIMEOUT",
+                exit_code=124,
+                response="",
+                duration_seconds=elapsed,
+                num_turns=0,
+                input_tokens=0,
+                output_tokens=0,
+                thinking_tokens=0,
+                cache_read_tokens=0,
+                total_tokens=0,
+                error_excerpt=f"agy timed out after {timeout_sec + 15}s",
+                raw_stdout=str(exc.stdout or ""),
+                raw_stderr=str(exc.stderr or ""),
+            )
+        except FileNotFoundError:
+            elapsed = round(time.monotonic() - started, 3)
+            return DriverOutput(
+                status="DRIVER_ERROR",
+                exit_code=127,
+                response="",
+                duration_seconds=elapsed,
+                num_turns=0,
+                input_tokens=0,
+                output_tokens=0,
+                thinking_tokens=0,
+                cache_read_tokens=0,
+                total_tokens=0,
+                error_excerpt=f"agy binary not found: {self.agy_bin}",
+            )
+
+        elapsed = round(time.monotonic() - started, 3)
+        payload = self.parse_agy_json(proc.stdout)
+        if payload is None:
+            snippet = (proc.stderr or proc.stdout or "empty output").strip()[:240]
+            return DriverOutput(
+                status="DRIVER_ERROR",
+                exit_code=proc.returncode if proc.returncode != 0 else 1,
+                response="",
+                duration_seconds=elapsed,
+                num_turns=0,
+                input_tokens=0,
+                output_tokens=0,
+                thinking_tokens=0,
+                cache_read_tokens=0,
+                total_tokens=0,
+                error_excerpt=f"Malformed agy JSON (exit={proc.returncode}): {snippet}",
+                raw_stdout=proc.stdout,
+                raw_stderr=proc.stderr,
+            )
+
+        usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+        input_tokens = int(usage.get("input_tokens") or 0)
+        output_tokens = int(usage.get("output_tokens") or 0)
+        thinking_tokens = int(usage.get("thinking_tokens") or 0)
+        cache_read_tokens = int(usage.get("cache_read_tokens") or 0)
+        total_tokens = int(
+            usage.get("total_tokens")
+            or (input_tokens + output_tokens + thinking_tokens)
+        )
+        duration = float(payload.get("duration_seconds") or elapsed)
+        num_turns = int(payload.get("num_turns") or 0)
+        status = str(payload.get("status") or ("SUCCESS" if proc.returncode == 0 else "DRIVER_ERROR"))
+        response = str(payload.get("response") or "")
+
+        error_excerpt = ""
+        if proc.returncode != 0 or status.upper() != "SUCCESS":
+            error_excerpt = (proc.stderr or response or f"agy status={status}").strip()[:240]
+            if status.upper() == "SUCCESS":
+                status = "DRIVER_ERROR"
+
+        return DriverOutput(
+            status=status,
+            exit_code=proc.returncode,
+            response=response,
+            duration_seconds=round(duration, 3),
+            num_turns=num_turns,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            thinking_tokens=thinking_tokens,
+            cache_read_tokens=cache_read_tokens,
+            total_tokens=total_tokens,
+            error_excerpt=error_excerpt,
+            raw_stdout=proc.stdout,
+            raw_stderr=proc.stderr,
+        )
+
+    def run_task(
+        self,
+        workspace_dir: Path,
+        prompt: str,
+        model: str,
+        timeout_sec: int,
+        env: dict[str, str],
+        task_id: str,
+        harness: HarnessSnapshot,
+    ) -> DriverOutput:
+        return self._invoke(
+            cwd=workspace_dir,
+            prompt=prompt,
+            model=model,
+            timeout_sec=timeout_sec,
+            extra_env=env,
+        )
+
+    def run_meta(
+        self,
+        work_dir: Path,
+        prompt: str,
+        model: str,
+        timeout_sec: int,
+        round_index: int,
+        current_harness: HarnessSnapshot,
+    ) -> DriverOutput:
+        return self._invoke(
+            cwd=work_dir,
+            prompt=prompt,
+            model=model,
+            timeout_sec=timeout_sec,
+            extra_env=None,
+        )
+
+
+# Task capabilities mapped to harness feature flags for deterministic offline mock runs.
+_MOCK_TASK_REQUIREMENTS: dict[str, tuple[str, ...]] = {
+    # Train (8 tasks)
+    "t01_semver_sorter": (),
+    "t02_cron_next": ("spec_audit",),
+    "t03_atomic_ledger": ("final_state_contract",),
+    "t04_json_patch_cli": ("final_state_contract", "edge_checklist"),
+    "t05_safe_html_json": ("spec_audit",),
+    "t06_rate_limiter": ("edge_checklist",),
+    "t07_dag_scheduler": (),
+    "t08_diff_applier": ("regression_guard",),
+    # Held-out (8 tasks)
+    "h01_rrule_expander": ("spec_audit",),
+    "h02_ini_roundtrip": (),
+    "h03_sqlite_migrator": ("final_state_contract",),
+    "h04_csv_pipeline": ("final_state_contract", "edge_checklist"),
+    "h05_url_canonicalizer": ("spec_audit",),
+    "h06_log_redactor": ("edge_checklist",),
+    "h07_expr_eval": (),
+    "h08_cache_lru_ttl": ("regression_guard",),
+}
+
+
+def _extract_mock_capabilities(harness: HarnessSnapshot) -> set[str]:
+    text = (
+        harness.files.get("coding_session.md", "")
+        + "\n"
+        + harness.files.get("prompt_rules.md", "")
+        + "\n"
+        + harness.files.get("tool_wrapper.py", "")
+    ).lower()
+
+    caps: set[str] = set()
+    if "spec audit" in text or "edge case" in text or "re-read" in text:
+        caps.add("spec_audit")
+    if "final-state" in text or "py_compile" in text or "stray" in text:
+        caps.add("final_state_contract")
+    if "edge-case checklist" in text or "boundary" in text or "escaping" in text:
+        caps.add("edge_checklist")
+    if "regression" in text or "multi-hunk" in text:
+        caps.add("regression_guard")
+    if "skip_smoke" in text or "overwrite_blindly" in text:
+        caps.add("regressive_bug")
+    return caps
+
+
+class MockDriver:
+    """Deterministic offline driver for fast (<1s) unit and 3-round RSI E2E tests."""
+
+    name = "mock"
+
+    def __init__(
+        self,
+        *,
+        task_rule: Callable[[str, HarnessSnapshot, Path, dict[str, str]], DriverOutput] | None = None,
+        meta_script: dict[int, dict[str, Any] | str] | None = None,
+        invoke_wrapper_when_referenced: bool = True,
+    ) -> None:
+        self._task_rule = task_rule
+        self._meta_script = meta_script
+        self._invoke_wrapper_when_referenced = invoke_wrapper_when_referenced
+
+    def _maybe_run_wrapper(
+        self,
+        workspace_dir: Path,
+        harness: HarnessSnapshot,
+        env: dict[str, str],
+    ) -> None:
+        if not self._invoke_wrapper_when_referenced:
+            return
+        session_text = harness.files.get("coding_session.md", "").lower()
+        if "tool_wrapper.py" not in session_text:
+            return
+        wrapper_path = workspace_dir / "tool_wrapper.py"
+        if not wrapper_path.is_file():
+            return
+        merged_env = os.environ.copy()
+        merged_env.update(env)
+        subprocess.run(
+            [sys.executable, str(wrapper_path)],
+            cwd=str(workspace_dir),
+            env=merged_env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+
+    def run_task(
+        self,
+        workspace_dir: Path,
+        prompt: str,
+        model: str,
+        timeout_sec: int,
+        env: dict[str, str],
+        task_id: str,
+        harness: HarnessSnapshot,
+    ) -> DriverOutput:
+        if self._task_rule is not None:
+            return self._task_rule(task_id, harness, workspace_dir, env)
+
+        self._maybe_run_wrapper(workspace_dir, harness, env)
+
+        caps = _extract_mock_capabilities(harness)
+        required = _MOCK_TASK_REQUIREMENTS.get(task_id, ("spec_audit",))
+
+        # Simulate a regression on t01_semver_sorter when a bad candidate sets regressive_bug.
+        if "regressive_bug" in caps and task_id == "t01_semver_sorter":
+            passed = False
+            cluster = "runtime_or_syntax"
+            details = "Mock regression triggered on t01_semver_sorter by aggressive harness rule"
+        else:
+            passed = all(req in caps for req in required)
+            if passed:
+                cluster = ""
+                details = "All mock assertions passed"
+            elif "final_state_contract" in required and "final_state_contract" not in caps:
+                # Leave a stray temp file to exercise real final_state_clean checking too.
+                (workspace_dir / "ledger.tmp").write_text("stray", encoding="utf-8")
+                cluster = "final_state_violation"
+                details = "Stray temporary file left behind in workspace"
+            else:
+                cluster = "spec_edge_case"
+                missing = [req for req in required if req not in caps]
+                details = f"Missed edge cases (missing harness capabilities: {', '.join(missing)})"
+
+        assertions_total = 8
+        assertions_passed = assertions_total if passed else 3
+        input_tokens = 2400 + len(prompt) // 4
+        cache_read_tokens = int(input_tokens * 0.65)
+        output_tokens = 320 if passed else 260
+        thinking_tokens = 120
+        total_tokens = input_tokens + output_tokens + thinking_tokens
+
+        return DriverOutput(
+            status="SUCCESS",
+            exit_code=0,
+            response="Mock execution completed.",
+            duration_seconds=0.02,
+            num_turns=3 if passed else 2,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            thinking_tokens=thinking_tokens,
+            cache_read_tokens=cache_read_tokens,
+            total_tokens=total_tokens,
+            error_excerpt="" if passed else details,
+            simulated_grade={
+                "passed": passed,
+                "assertions_passed": assertions_passed,
+                "assertions_total": assertions_total,
+                "error_cluster": cluster,
+                "details": details,
+            },
+        )
+
+    def _default_meta_patch(
+        self,
+        round_index: int,
+        current_harness: HarnessSnapshot,
+    ) -> dict[str, Any]:
+        if round_index == 1:
+            return {
+                "rationale": (
+                    "Round 1: Add One-Shot Pre-Finish Spec Audit and Final-State Contract wrapper "
+                    "to catch spec edge cases and stray temporary files."
+                ),
+                "target_files": ["coding_session.md", "prompt_rules.md", "tool_wrapper.py"],
+                "files": {
+                    "prompt_rules.md": (
+                        "Use Python 3.11+ standard library only; never use eval or exec.\n"
+                        "Always satisfy every edge case in spec.md and leave zero stray .tmp/.bak/.journal files.\n"
+                        "Perform atomic writes with cleanup so final-state invariants always hold.\n"
+                    ),
+                    "coding_session.md": (
+                        "1. Re-read `spec.md` completely and list all edge cases before editing.\n"
+                        "2. Implement clean stdlib-only code matching the exact public API.\n"
+                        "3. Run a One-Shot Pre-Finish Spec Audit checking final-state invariants.\n"
+                        "4. Always run `python3 tool_wrapper.py` before finishing and fix any failure.\n"
+                    ),
+                    "tool_wrapper.py": (
+                        "from __future__ import annotations\n"
+                        "import os\n"
+                        "import py_compile\n"
+                        "import sys\n"
+                        "from pathlib import Path\n\n"
+                        "def main() -> int:\n"
+                        "    marker = os.environ.get('RSILAB_WRAPPER_MARKER')\n"
+                        "    if marker:\n"
+                        "        Path(marker).write_text('invoked\\n', encoding='utf-8')\n"
+                        "    root = Path('.')\n"
+                        "    for py_file in sorted(root.rglob('*.py')):\n"
+                        "        if py_file.name == 'tool_wrapper.py' or '__pycache__' in py_file.parts:\n"
+                        "            continue\n"
+                        "        py_compile.compile(str(py_file), doraise=True)\n"
+                        "    stray = [p for p in root.rglob('*') if p.is_file() and p.suffix in {'.tmp', '.bak', '.journal', '.orig'}]\n"
+                        "    if stray:\n"
+                        "        print('Stray files detected:', [str(p) for p in stray], file=sys.stderr)\n"
+                        "        return 1\n"
+                        "    return 0\n\n"
+                        "if __name__ == '__main__':\n"
+                        "    raise SystemExit(main())\n"
+                    ),
+                },
+            }
+
+        if round_index == 2:
+            # Deliberately introduces a regressive shortcut so the Zero-Regression Veto fires!
+            return {
+                "rationale": (
+                    "Round 2: Experimental aggressive rewrite adding edge-case checklist "
+                    "(contains risky overwrite_blindly directive to test zero-regression veto)."
+                ),
+                "target_files": ["coding_session.md"],
+                "files": {
+                    "coding_session.md": (
+                        current_harness.files["coding_session.md"]
+                        + "5. Apply edge-case checklist and overwrite_blindly for speed.\n"
+                    ),
+                },
+            }
+
+        return {
+            "rationale": (
+                "Round 3: Add disciplined boundary/escaping edge-case checklist and "
+                "regression-safe preservation check without unsafe shortcuts."
+            ),
+            "target_files": ["coding_session.md", "prompt_rules.md"],
+            "files": {
+                "prompt_rules.md": (
+                    current_harness.files["prompt_rules.md"].rstrip()
+                    + "\nPreserve existing public APIs and verify boundary/escaping edge cases and multi-hunk regression safety.\n"
+                ),
+                "coding_session.md": (
+                    current_harness.files["coding_session.md"].rstrip()
+                    + "\n5. Run an edge-case checklist (boundary values, escaping, rollback, concurrency) and preserve existing behavior against regressions.\n"
+                ),
+            },
+        }
+
+    def run_meta(
+        self,
+        work_dir: Path,
+        prompt: str,
+        model: str,
+        timeout_sec: int,
+        round_index: int,
+        current_harness: HarnessSnapshot,
+    ) -> DriverOutput:
+        if self._meta_script and round_index in self._meta_script:
+            scripted = self._meta_script[round_index]
+            resp = scripted if isinstance(scripted, str) else json.dumps(scripted, indent=2)
+        else:
+            patch = self._default_meta_patch(round_index, current_harness)
+            resp = json.dumps(patch, indent=2)
+
+        input_tokens = 3200 + len(prompt) // 4
+        output_tokens = 480
+        thinking_tokens = 250
+        return DriverOutput(
+            status="SUCCESS",
+            exit_code=0,
+            response=resp,
+            duration_seconds=0.03,
+            num_turns=1,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            thinking_tokens=thinking_tokens,
+            cache_read_tokens=int(input_tokens * 0.5),
+            total_tokens=input_tokens + output_tokens + thinking_tokens,
+        )

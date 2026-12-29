@@ -1,0 +1,6 @@
+{
+  "description": "Minimal 2-line seed harness with no-op tool_wrapper.py.",
+  "generation": 0,
+  "name": "h0_minimal",
+  "origin": "seed"
+}

@@ -1,0 +1,496 @@
+"""Bounded Recursive Self-Improvement (RSI) evolution loop."""
+
+from __future__ import annotations
+
+import json
+import re
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from rsilab.drivers import DEFAULT_EXEC_MODEL, DEFAULT_META_MODEL, Driver
+from rsilab.gate import build_meta_feedback, evaluate_candidate
+from rsilab.harness import (
+    MAX_PROMPT_CHARS,
+    MUTABLE_FILES,
+    load_harness,
+    save_harness,
+    unified_diff_harnesses,
+    validate_patch_payload,
+)
+from rsilab.models import AttemptResult, ExperimentSummary, HarnessSnapshot, RoundRecord, TaskSpec
+from rsilab.report import compute_experiment_summary, overall_mean, write_experiment_artifacts
+from rsilab.tasks import evaluate_task, load_tasks
+
+_JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+
+META_STATIC_PREFIX = f"""# Meta-Harness Evolver Protocol (Invariant Agent Anchor)
+You are optimizing a 3-file coding agent harness based ONLY on training-split failure diagnostics.
+
+Hard Rules:
+1. You may ONLY propose edits to these exact 3 mutable files: {", ".join(MUTABLE_FILES)}.
+2. NEVER reference or modify any external files, task files, verifiers, or paths outside the 3 mutable files.
+3. Combined length of `coding_session.md` + `prompt_rules.md` MUST be <= {MAX_PROMPT_CHARS} characters.
+4. `tool_wrapper.py` MUST use Python 3.11+ standard library only (no network imports, no eval/exec, no shell=True) and compile cleanly.
+5. `tool_wrapper.py` MUST record invocation by writing to `os.environ.get("RSILAB_WRAPPER_MARKER")` when set, without creating stray files inside the workspace.
+6. Optimize general engineering discipline (spec audit, edge-case checks, final-state hygiene, regression safety) — NEVER hardcode task-specific answers.
+7. Respond with ONLY a single JSON object matching this exact schema:
+{{
+  "rationale": "concise explanation of targeted failure clusters",
+  "target_files": ["coding_session.md", "prompt_rules.md", "tool_wrapper.py"],
+  "files": {{
+    "coding_session.md": "...full file content...",
+    "prompt_rules.md": "...full file content...",
+    "tool_wrapper.py": "...full file content..."
+  }}
+}}
+"""
+
+
+def build_meta_prompt(
+    feedback: dict[str, Any],
+    current_harness: HarnessSnapshot,
+    round_index: int,
+) -> str:
+    """Build Agent Anchor meta-prompt with static rules first and train-only feedback after."""
+    current_files_json = json.dumps(current_harness.files, indent=2, sort_keys=True)
+    feedback_json = json.dumps(feedback, indent=2, sort_keys=True)
+    return (
+        META_STATIC_PREFIX
+        + f"\n# Round {round_index} Train-Only Failure Diagnostics\n"
+        + "```json\n"
+        + feedback_json
+        + "\n```\n\n"
+        + f"# Current Mutable Harness (`{current_harness.name}`)\n"
+        + "```json\n"
+        + current_files_json
+        + "\n```\n"
+    )
+
+
+def parse_meta_patch(response_text: str) -> tuple[dict[str, Any] | None, str | None]:
+    """Parse strict JSON patch payload from Meta-AGY response text."""
+    text = (response_text or "").strip()
+    if not text:
+        return None, "Empty Meta-AGY response"
+
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return parsed, None
+    except json.JSONDecodeError:
+        pass
+
+    match = _JSON_BLOCK_RE.search(text)
+    if match:
+        try:
+            parsed = json.loads(match.group(1))
+            if isinstance(parsed, dict):
+                return parsed, None
+        except json.JSONDecodeError:
+            pass
+
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            parsed = json.loads(text[start : end + 1])
+            if isinstance(parsed, dict):
+                return parsed, None
+        except json.JSONDecodeError as exc:
+            return None, f"Invalid JSON in Meta-AGY response: {exc.msg}"
+
+    return None, "Could not parse JSON object from Meta-AGY response"
+
+
+def evaluate_split(
+    tasks: list[TaskSpec],
+    harness: HarnessSnapshot,
+    driver: Driver,
+    *,
+    exec_model: str,
+    repeats: int,
+    task_timeout_sec: int,
+    repo_root: Path,
+) -> list[AttemptResult]:
+    """Evaluate a harness across all tasks in a split for `repeats` attempts each."""
+    results: list[AttemptResult] = []
+    for repeat_idx in range(repeats):
+        for task in tasks:
+            res = evaluate_task(
+                task=task,
+                harness=harness,
+                driver=driver,
+                exec_model=exec_model,
+                repeat_index=repeat_idx,
+                task_timeout_sec=task_timeout_sec,
+                repo_root=repo_root,
+            )
+            results.append(res)
+    return results
+
+
+def run_evolution(
+    *,
+    repo_root: Path,
+    driver: Driver,
+    out_dir: Path,
+    exec_model: str = DEFAULT_EXEC_MODEL,
+    meta_model: str = DEFAULT_META_MODEL,
+    max_rounds: int = 3,
+    repeats: int = 1,
+    task_timeout_sec: int = 120,
+    max_total_tokens: int = 1_500_000,
+    eval_textbook_on_train: bool = True,
+) -> ExperimentSummary:
+    """Run the complete bounded RSI loop and final sealed held-out comparison."""
+    exp_dir = out_dir.resolve()
+    rounds_dir = exp_dir / "rounds"
+    rounds_dir.mkdir(parents=True, exist_ok=True)
+
+    exp_id = exp_dir.name
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    h0 = load_harness(repo_root / "harnesses" / "h0_minimal", name="h0_minimal")
+    textbook = load_harness(
+        repo_root / "harnesses" / "textbook_baseline",
+        name="textbook_baseline",
+    )
+
+    train_tasks = load_tasks(repo_root, split="train")
+    heldout_tasks = load_tasks(repo_root, split="heldout")
+    known_heldout_ids = {t.task_id for t in heldout_tasks}
+
+    all_exec_results: list[AttemptResult] = []
+    meta_tokens_total = 0
+    meta_duration_total = 0.0
+    total_tokens = 0
+
+    # Step A: Evaluate seed h_0 on train
+    h0_train = evaluate_split(
+        train_tasks,
+        h0,
+        driver,
+        exec_model=exec_model,
+        repeats=repeats,
+        task_timeout_sec=task_timeout_sec,
+        repo_root=repo_root,
+    )
+    all_exec_results.extend(h0_train)
+    total_tokens += sum(r.total_tokens for r in h0_train)
+    (exp_dir / "h0_train_results.json").write_text(
+        json.dumps([r.to_dict() for r in h0_train], indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    current_harness = h0
+    current_train_results = h0_train
+    round_records: list[RoundRecord] = []
+    stopped_reason = "completed_max_rounds"
+
+    # Step B: Bounded RSI evolution loop (train split ONLY)
+    for round_idx in range(1, max_rounds + 1):
+        if total_tokens >= max_total_tokens:
+            stopped_reason = "token_budget_exceeded"
+            break
+
+        if overall_mean(current_train_results) >= 1.0:
+            stopped_reason = "train_saturated"
+            break
+
+        round_dir = rounds_dir / f"round_{round_idx}"
+        round_dir.mkdir(parents=True, exist_ok=True)
+
+        feedback = build_meta_feedback(current_train_results, known_heldout_ids)
+        (round_dir / "meta_feedback.json").write_text(
+            json.dumps(feedback, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+        meta_prompt = build_meta_prompt(feedback, current_harness, round_idx)
+        with tempfile.TemporaryDirectory(prefix=f"rsilab_meta_r{round_idx}_") as meta_tmp:
+            meta_out = driver.run_meta(
+                work_dir=Path(meta_tmp),
+                prompt=meta_prompt,
+                model=meta_model,
+                timeout_sec=task_timeout_sec,
+                round_index=round_idx,
+                current_harness=current_harness,
+            )
+
+        meta_tokens_total += meta_out.total_tokens
+        meta_duration_total += meta_out.duration_seconds
+        total_tokens += meta_out.total_tokens
+
+        (round_dir / "meta_response.txt").write_text(
+            meta_out.response or meta_out.error_excerpt,
+            encoding="utf-8",
+        )
+
+        candidate_name = f"h_r{round_idx}"
+        if meta_out.status in {"TIMEOUT", "DRIVER_ERROR"}:
+            rec = RoundRecord(
+                round_index=round_idx,
+                parent_harness_name=current_harness.name,
+                candidate_harness_name=candidate_name,
+                rationale="",
+                target_files=[],
+                patch_valid=False,
+                patch_errors=[f"Meta driver failed ({meta_out.status}): {meta_out.error_excerpt}"],
+                unified_diff="",
+                meta_tokens=meta_out.total_tokens,
+                meta_duration_seconds=meta_out.duration_seconds,
+                train_results=[],
+                gate_decision=None,
+                promoted=False,
+            )
+            round_records.append(rec)
+            (round_dir / "decision.json").write_text(
+                json.dumps(rec.to_dict(), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            continue
+
+        patch_obj, parse_err = parse_meta_patch(meta_out.response)
+        if patch_obj is None:
+            rec = RoundRecord(
+                round_index=round_idx,
+                parent_harness_name=current_harness.name,
+                candidate_harness_name=candidate_name,
+                rationale="",
+                target_files=[],
+                patch_valid=False,
+                patch_errors=[parse_err or "Invalid Meta-AGY JSON patch"],
+                unified_diff="",
+                meta_tokens=meta_out.total_tokens,
+                meta_duration_seconds=meta_out.duration_seconds,
+                train_results=[],
+                gate_decision=None,
+                promoted=False,
+            )
+            round_records.append(rec)
+            (round_dir / "decision.json").write_text(
+                json.dumps(rec.to_dict(), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            continue
+
+        rationale = str(patch_obj.get("rationale") or "")
+        target_files = (
+            [str(x) for x in patch_obj.get("target_files", [])]
+            if isinstance(patch_obj.get("target_files"), list)
+            else []
+        )
+
+        candidate_files, patch_errors = validate_patch_payload(
+            patch_obj,
+            current_harness.files,
+        )
+        diff_text = unified_diff_harnesses(
+            current_harness.files,
+            candidate_files,
+            old_label=current_harness.name,
+            new_label=candidate_name,
+        )
+        (round_dir / "diff.patch").write_text(diff_text, encoding="utf-8")
+
+        if patch_errors:
+            rec = RoundRecord(
+                round_index=round_idx,
+                parent_harness_name=current_harness.name,
+                candidate_harness_name=candidate_name,
+                rationale=rationale,
+                target_files=target_files,
+                patch_valid=False,
+                patch_errors=patch_errors,
+                unified_diff=diff_text,
+                meta_tokens=meta_out.total_tokens,
+                meta_duration_seconds=meta_out.duration_seconds,
+                train_results=[],
+                gate_decision=None,
+                promoted=False,
+            )
+            round_records.append(rec)
+            (round_dir / "decision.json").write_text(
+                json.dumps(rec.to_dict(), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            continue
+
+        candidate_dir = round_dir / "candidate_harness"
+        candidate_harness = save_harness(
+            candidate_dir,
+            candidate_files,
+            meta={
+                "name": candidate_name,
+                "generation": round_idx,
+                "parent": current_harness.name,
+                "rationale": rationale,
+            },
+            name=candidate_name,
+        )
+
+        candidate_train_results = evaluate_split(
+            train_tasks,
+            candidate_harness,
+            driver,
+            exec_model=exec_model,
+            repeats=repeats,
+            task_timeout_sec=task_timeout_sec,
+            repo_root=repo_root,
+        )
+        all_exec_results.extend(candidate_train_results)
+        total_tokens += sum(r.total_tokens for r in candidate_train_results)
+        (round_dir / "train_results.json").write_text(
+            json.dumps([r.to_dict() for r in candidate_train_results], indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+        decision = evaluate_candidate(
+            current_harness=current_harness,
+            candidate_harness=candidate_harness,
+            current_results=current_train_results,
+            candidate_results=candidate_train_results,
+            known_heldout_ids=known_heldout_ids,
+        )
+
+        rec = RoundRecord(
+            round_index=round_idx,
+            parent_harness_name=current_harness.name,
+            candidate_harness_name=candidate_name,
+            rationale=rationale,
+            target_files=target_files,
+            patch_valid=True,
+            patch_errors=[],
+            unified_diff=diff_text,
+            meta_tokens=meta_out.total_tokens,
+            meta_duration_seconds=meta_out.duration_seconds,
+            train_results=candidate_train_results,
+            gate_decision=decision,
+            promoted=decision.accepted,
+        )
+        round_records.append(rec)
+        (round_dir / "decision.json").write_text(
+            json.dumps(rec.to_dict(), indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+        if decision.accepted:
+            current_harness = candidate_harness
+            current_train_results = candidate_train_results
+
+    h_final = current_harness
+    hfinal_train_results = current_train_results
+
+    # Persist final harness snapshot under exp_dir/h_final
+    save_harness(
+        exp_dir / "h_final",
+        h_final.files,
+        meta={
+            "name": h_final.name,
+            "source_harness": h_final.name,
+            "origin": "rsi_final",
+        },
+        name=h_final.name,
+    )
+
+    # Optional textbook_baseline train evaluation (post-evolution, strictly isolated)
+    textbook_train_results: list[AttemptResult] | None = None
+    if eval_textbook_on_train:
+        textbook_train_results = evaluate_split(
+            train_tasks,
+            textbook,
+            driver,
+            exec_model=exec_model,
+            repeats=repeats,
+            task_timeout_sec=task_timeout_sec,
+            repo_root=repo_root,
+        )
+        all_exec_results.extend(textbook_train_results)
+        total_tokens += sum(r.total_tokens for r in textbook_train_results)
+        (exp_dir / "textbook_train_results.json").write_text(
+            json.dumps([r.to_dict() for r in textbook_train_results], indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    # Step C: Sealed held-out evaluation ONCE at the very end (never seen by Meta-AGY)
+    h0_heldout = evaluate_split(
+        heldout_tasks,
+        h0,
+        driver,
+        exec_model=exec_model,
+        repeats=repeats,
+        task_timeout_sec=task_timeout_sec,
+        repo_root=repo_root,
+    )
+    all_exec_results.extend(h0_heldout)
+
+    textbook_heldout = evaluate_split(
+        heldout_tasks,
+        textbook,
+        driver,
+        exec_model=exec_model,
+        repeats=repeats,
+        task_timeout_sec=task_timeout_sec,
+        repo_root=repo_root,
+    )
+    all_exec_results.extend(textbook_heldout)
+
+    if h_final.content_hash == h0.content_hash:
+        hfinal_reused_h0_heldout = True
+        hfinal_heldout = h0_heldout
+    else:
+        hfinal_reused_h0_heldout = False
+        hfinal_heldout = evaluate_split(
+            heldout_tasks,
+            h_final,
+            driver,
+            exec_model=exec_model,
+            repeats=repeats,
+            task_timeout_sec=task_timeout_sec,
+            repo_root=repo_root,
+        )
+        all_exec_results.extend(hfinal_heldout)
+
+    (exp_dir / "heldout_results.json").write_text(
+        json.dumps(
+            {
+                "h0": [r.to_dict() for r in h0_heldout],
+                "textbook_baseline": [r.to_dict() for r in textbook_heldout],
+                "h_final": [r.to_dict() for r in hfinal_heldout],
+                "hfinal_reused_h0_heldout": hfinal_reused_h0_heldout,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    summary = compute_experiment_summary(
+        exp_id=exp_id,
+        created_at=created_at,
+        driver=driver.name,
+        exec_model=exec_model,
+        meta_model=meta_model,
+        max_rounds=max_rounds,
+        repeats=repeats,
+        max_total_tokens=max_total_tokens,
+        stopped_reason=stopped_reason,
+        h0_name=h0.name,
+        textbook_name=textbook.name,
+        hfinal_name=h_final.name,
+        hfinal_reused_h0_heldout=hfinal_reused_h0_heldout,
+        h0_train=h0_train,
+        textbook_train=textbook_train_results,
+        hfinal_train=hfinal_train_results,
+        h0_heldout=h0_heldout,
+        textbook_heldout=textbook_heldout,
+        hfinal_heldout=hfinal_heldout,
+        rounds=round_records,
+        all_exec_results=all_exec_results,
+        meta_tokens_total=meta_tokens_total,
+        meta_duration_total=meta_duration_total,
+    )
+    write_experiment_artifacts(exp_dir, summary)
+    return summary

@@ -1,0 +1,6 @@
+{
+  "description": "Human-crafted Textbook Baseline with Agent Anchor rules, One-Shot Pre-Finish Spec Audit, and Final-State Contract tool_wrapper.py.",
+  "generation": 0,
+  "name": "textbook_baseline",
+  "origin": "human_textbook"
+}
