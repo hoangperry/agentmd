@@ -10,10 +10,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from rsilab.cli import build_parser
 from rsilab.drivers import AgyDriver, MockDriver
-from rsilab.evolver import run_evolution
-from rsilab.report import format_comparison_table
-from rsilab.tasks import find_repo_root
+from rsilab.evolver import parse_meta_patch, run_evolution
+from rsilab.harness import load_harness
+from rsilab.models import AttemptResult
+from rsilab.report import compute_experiment_summary, format_comparison_table
+from rsilab.tasks import evaluate_task, find_repo_root, load_tasks
 
 
 class TestEvolveMockE2E(unittest.TestCase):
@@ -102,21 +105,224 @@ class TestAgyDriverContract(unittest.TestCase):
     def test_command_builder_places_prompt_flag_strictly_last(self) -> None:
         driver = AgyDriver(agy_bin="agy")
         prompt = "Implement semver sorter"
-        cmd = driver.build_command(
+        cmd_auto = driver.build_command(
             model="gemini-4-carbon-low",
-            timeout_sec=90,
+            timeout_sec=150,
             prompt=prompt,
         )
-        self.assertEqual(cmd[0], "agy")
-        self.assertIn("--sandbox", cmd)
-        self.assertIn("--disable-slash-commands", cmd)
-        self.assertEqual(cmd[cmd.index("--mode") + 1], "accept-edits")
-        self.assertEqual(cmd[cmd.index("--output-format") + 1], "json")
-        self.assertEqual(cmd[cmd.index("--model") + 1], "gemini-4-carbon-low")
-        self.assertEqual(cmd[cmd.index("--print-timeout") + 1], "90s")
+        self.assertEqual(cmd_auto[0], "agy")
+        self.assertIn("--sandbox", cmd_auto)
+        self.assertIn("--disable-slash-commands", cmd_auto)
+        self.assertEqual(cmd_auto[cmd_auto.index("--mode") + 1], "auto")
+        self.assertEqual(cmd_auto[cmd_auto.index("--output-format") + 1], "json")
+        self.assertEqual(cmd_auto[cmd_auto.index("--model") + 1], "gemini-4-carbon-low")
+        self.assertEqual(cmd_auto[cmd_auto.index("--print-timeout") + 1], "150s")
         # CRITICAL: -p <prompt> MUST be the final two tokens and NEVER followed by --sandbox
-        self.assertEqual(cmd[-2:], ["-p", prompt])
-        self.assertNotEqual(cmd[cmd.index("-p") + 1], "--sandbox")
+        self.assertEqual(cmd_auto[-2:], ["-p", prompt])
+        self.assertNotEqual(cmd_auto[cmd_auto.index("-p") + 1], "--sandbox")
+
+        cmd_plan = driver.build_command(
+            model="gemini-4-neon-high",
+            timeout_sec=150,
+            prompt=prompt,
+            mode="plan",
+        )
+        self.assertEqual(cmd_plan[cmd_plan.index("--mode") + 1], "plan")
+        self.assertEqual(cmd_plan[-2:], ["-p", prompt])
+
+    def test_run_task_uses_auto_mode_and_run_meta_uses_plan_mode(self) -> None:
+        driver = AgyDriver(agy_bin="agy")
+        repo_root = find_repo_root()
+        h0 = load_harness(repo_root / "harnesses" / "h0_minimal")
+        ok_stdout = json.dumps(
+            {
+                "status": "SUCCESS",
+                "response": "OK",
+                "duration_seconds": 1.0,
+                "num_turns": 1,
+                "usage": {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110},
+            }
+        )
+        seen_cmds: list[list[str]] = []
+
+        def fake_run(cmd, **kwargs):
+            seen_cmds.append(list(cmd))
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=ok_stdout, stderr="")
+
+        with tempfile.TemporaryDirectory() as td:
+            with patch("rsilab.drivers.subprocess.run", side_effect=fake_run):
+                driver.run_task(Path(td), "solve", "gemini-4-carbon-low", 150, {}, "t01_semver_sorter", h0)
+                driver.run_meta(Path(td), "propose", "gemini-4-neon-high", 150, 1, h0)
+
+        self.assertEqual(len(seen_cmds), 2)
+        self.assertEqual(seen_cmds[0][seen_cmds[0].index("--mode") + 1], "auto")
+        self.assertEqual(seen_cmds[1][seen_cmds[1].index("--mode") + 1], "plan")
+
+    def test_status_normalization_denied_actions_timeout_and_generic_error(self) -> None:
+        driver = AgyDriver(agy_bin="agy")
+        repo_root = find_repo_root()
+        h0 = load_harness(repo_root / "harnesses" / "h0_minimal")
+        task = load_tasks(repo_root, split="train", task_id="t01_semver_sorter")[0]
+
+        cases = [
+            (
+                "denied_actions_masks_success",
+                0,
+                json.dumps(
+                    {
+                        "status": "SUCCESS",
+                        "response": "",
+                        "duration_seconds": 5.0,
+                        "num_turns": 1,
+                        "denied_actions": [{"action": "command", "display_name": "Bash"}],
+                        "usage": {"input_tokens": 500, "output_tokens": 10, "total_tokens": 510},
+                    }
+                ),
+                "command permission auto-denied",
+                "DRIVER_ERROR",
+                "denied_actions",
+            ),
+            (
+                "print_timeout_error_status",
+                3,
+                json.dumps(
+                    {
+                        "status": "ERROR",
+                        "finished_reason": "print_timeout",
+                        "error": "print timeout after 1m30s",
+                        "duration_seconds": 90.0,
+                        "num_turns": 4,
+                        "usage": {"input_tokens": 1200, "output_tokens": 300, "total_tokens": 1500},
+                    }
+                ),
+                "",
+                "TIMEOUT",
+                "print timeout",
+            ),
+            (
+                "generic_error_status",
+                1,
+                json.dumps(
+                    {
+                        "status": "ERROR",
+                        "error": "upstream model error",
+                        "duration_seconds": 2.0,
+                        "num_turns": 1,
+                        "usage": {"input_tokens": 100, "output_tokens": 0, "total_tokens": 100},
+                    }
+                ),
+                "stderr detail",
+                "DRIVER_ERROR",
+                "upstream model error",
+            ),
+        ]
+
+        for label, rc, stdout_json, stderr_txt, expected_status, expected_substr in cases:
+            with self.subTest(case=label):
+                with patch("rsilab.drivers.subprocess.run") as mock_run:
+                    mock_run.return_value = subprocess.CompletedProcess(
+                        args=["agy"],
+                        returncode=rc,
+                        stdout=stdout_json,
+                        stderr=stderr_txt,
+                    )
+                    res = evaluate_task(
+                        task=task,
+                        harness=h0,
+                        driver=driver,
+                        exec_model="gemini-4-carbon-low",
+                        task_timeout_sec=150,
+                        repo_root=repo_root,
+                    )
+                self.assertFalse(res.passed)
+                self.assertEqual(res.status, expected_status)
+                self.assertEqual(res.error_cluster, "timeout_or_driver")
+                self.assertIn(expected_substr, res.error_excerpt)
+                if stderr_txt:
+                    self.assertIn(stderr_txt, res.error_excerpt)
+
+    def test_parse_meta_patch_raw_decode_handles_prose_braces_and_backticks(self) -> None:
+        payload = {
+            "rationale": "Include ```python\nprint('hi')\n``` guidance inside coding_session.md",
+            "target_files": ["coding_session.md"],
+            "files": {
+                "coding_session.md": "Run:\n```sh\npython3 tool_wrapper.py\n```\n",
+            },
+        }
+        noisy_response = (
+            "Thinking notes {not: valid json} and summary {\"step\": 1} before patch:\n"
+            "```json\n"
+            + json.dumps(payload, indent=2)
+            + "\n```\n"
+            "Closing remark {done}.\n"
+        )
+        parsed, err = parse_meta_patch(noisy_response)
+        self.assertIsNone(err)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed["files"]["coding_session.md"], payload["files"]["coding_session.md"])
+        self.assertEqual(parsed["rationale"], payload["rationale"])
+
+    def test_cache_read_ratio_bounded_when_input_excludes_cache_read(self) -> None:
+        attempt = AttemptResult(
+            task_id="t01_semver_sorter",
+            split="train",
+            family="spec_edge_cases",
+            harness_name="h0_minimal",
+            repeat_index=0,
+            passed=True,
+            score=1.0,
+            assertions_passed=12,
+            assertions_total=12,
+            duration_seconds=5.0,
+            num_turns=2,
+            input_tokens=2897,
+            output_tokens=177,
+            thinking_tokens=0,
+            cache_read_tokens=16840,
+            total_tokens=3074,
+            final_state_clean=True,
+            tool_wrapper_invoked=True,
+            error_cluster="",
+            error_excerpt="",
+            status="SUCCESS",
+            exit_code=0,
+        )
+        summary = compute_experiment_summary(
+            exp_id="cache_test",
+            created_at="2026-12-29T00:00:00+00:00",
+            driver="agy",
+            exec_model="gemini-4-carbon-low",
+            meta_model="gemini-4-neon-high",
+            max_rounds=1,
+            repeats=1,
+            max_total_tokens=1_500_000,
+            stopped_reason="completed_max_rounds",
+            h0_name="h0_minimal",
+            textbook_name="textbook_baseline",
+            hfinal_name="h0_minimal",
+            hfinal_reused_h0_heldout=True,
+            h0_train=[attempt],
+            textbook_train=None,
+            hfinal_train=[attempt],
+            h0_heldout=[attempt],
+            textbook_heldout=[attempt],
+            hfinal_heldout=[attempt],
+            rounds=[],
+            all_exec_results=[attempt],
+            meta_tokens_total=0,
+            meta_duration_total=0.0,
+        )
+        self.assertGreaterEqual(summary.cache_read_ratio, 0.0)
+        self.assertLessEqual(summary.cache_read_ratio, 1.0)
+        self.assertEqual(summary.cache_read_ratio, round(16840 / (2897 + 16840), 4))
+
+    def test_cli_default_task_timeout_is_150(self) -> None:
+        parser = build_parser()
+        eval_args = parser.parse_args(["eval", "--harness", "harnesses/h0_minimal"])
+        evolve_args = parser.parse_args(["evolve"])
+        self.assertEqual(eval_args.task_timeout, 150)
+        self.assertEqual(evolve_args.task_timeout, 150)
 
     def test_parse_agy_json_clean_and_with_preamble_noise(self) -> None:
         clean = json.dumps(

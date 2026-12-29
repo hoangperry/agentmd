@@ -185,7 +185,11 @@ class TestGateAndBoundaries(unittest.TestCase):
             ("forbidden urllib", "import urllib.request\ndef main(): return 0\n"),
             ("forbidden socket", "from socket import socket\ndef main(): return 0\n"),
             ("forbidden eval", "def main():\n    eval('1+1')\n    return 0\n"),
-            ("forbidden shell=True", "import subprocess\nsubprocess.run('ls', shell=True)\n"),
+            ("forbidden shell=True attribute", "import subprocess\nsubprocess.run('ls', shell=True)\n"),
+            ("forbidden shell=True direct name", "from subprocess import run\nrun('ls', shell=True)\n"),
+            ("forbidden builtins import", "import builtins\ndef main(): return 0\n"),
+            ("forbidden importlib import", "import importlib\ndef main(): return 0\n"),
+            ("forbidden importlib from-import", "from importlib import import_module\ndef main(): return 0\n"),
         ]
         for label, src in bad_wrappers:
             files = dict(self.base_h.files)

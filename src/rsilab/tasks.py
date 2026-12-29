@@ -234,7 +234,7 @@ def evaluate_task(
     *,
     exec_model: str,
     repeat_index: int = 0,
-    task_timeout_sec: int = 120,
+    task_timeout_sec: int = 150,
     repo_root: Path | None = None,
 ) -> AttemptResult:
     """Run one isolated rollout for a single task and grade it externally."""
@@ -258,7 +258,7 @@ def evaluate_task(
         wrapper_invoked = marker_path.exists()
         final_state_clean, stray_files = check_final_state_clean(workspace_dir)
 
-        if driver_out.status in {"TIMEOUT", "DRIVER_ERROR"}:
+        if driver_out.status in {"TIMEOUT", "DRIVER_ERROR"} or driver_out.status.upper() != "SUCCESS":
             return AttemptResult(
                 task_id=task.task_id,
                 split=task.split,

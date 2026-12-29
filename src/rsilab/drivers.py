@@ -73,14 +73,21 @@ class AgyDriver:
     def __init__(self, agy_bin: str = "agy") -> None:
         self.agy_bin = agy_bin
 
-    def build_command(self, model: str, timeout_sec: int, prompt: str) -> list[str]:
+    def build_command(
+        self,
+        model: str,
+        timeout_sec: int,
+        prompt: str,
+        *,
+        mode: str = "auto",
+    ) -> list[str]:
         """Build exact verified `agy` CLI invocation with `-p <prompt>` strictly last."""
         return [
             self.agy_bin,
             "--sandbox",
             "--disable-slash-commands",
             "--mode",
-            "accept-edits",
+            mode,
             "--output-format",
             "json",
             "--model",
@@ -140,8 +147,15 @@ class AgyDriver:
         model: str,
         timeout_sec: int,
         extra_env: dict[str, str] | None = None,
+        *,
+        mode: str = "auto",
     ) -> DriverOutput:
-        cmd = self.build_command(model=model, timeout_sec=timeout_sec, prompt=prompt)
+        cmd = self.build_command(
+            model=model,
+            timeout_sec=timeout_sec,
+            prompt=prompt,
+            mode=mode,
+        )
         merged_env = os.environ.copy()
         if extra_env:
             merged_env.update(extra_env)
@@ -221,14 +235,35 @@ class AgyDriver:
         )
         duration = float(payload.get("duration_seconds") or elapsed)
         num_turns = int(payload.get("num_turns") or 0)
-        status = str(payload.get("status") or ("SUCCESS" if proc.returncode == 0 else "DRIVER_ERROR"))
+        raw_status = str(payload.get("status") or ("SUCCESS" if proc.returncode == 0 else "DRIVER_ERROR"))
         response = str(payload.get("response") or "")
+        denied_actions = payload.get("denied_actions")
+        finished_reason = str(payload.get("finished_reason") or "").strip()
+        payload_error = str(payload.get("error") or "").strip()
 
+        status = raw_status
         error_excerpt = ""
-        if proc.returncode != 0 or status.upper() != "SUCCESS":
-            error_excerpt = (proc.stderr or response or f"agy status={status}").strip()[:240]
-            if status.upper() == "SUCCESS":
-                status = "DRIVER_ERROR"
+        if isinstance(denied_actions, list) and len(denied_actions) > 0:
+            status = "DRIVER_ERROR"
+            denied_summary = json.dumps(denied_actions, ensure_ascii=True)
+            stderr_clean = (proc.stderr or "").strip()
+            parts = [f"denied_actions={denied_summary}"]
+            if stderr_clean:
+                parts.append(stderr_clean)
+            error_excerpt = " | ".join(parts)[:300]
+        elif finished_reason == "print_timeout":
+            status = "TIMEOUT"
+            error_excerpt = (
+                payload_error or proc.stderr or response or f"agy finished_reason={finished_reason}"
+            ).strip()[:300]
+        elif proc.returncode != 0 or raw_status.upper() != "SUCCESS":
+            status = "DRIVER_ERROR"
+            parts = [p for p in (payload_error, (proc.stderr or "").strip()) if p]
+            if not parts:
+                parts = [response.strip() or f"agy status={raw_status} (exit={proc.returncode})"]
+            error_excerpt = " | ".join(parts)[:300]
+        else:
+            status = "SUCCESS"
 
         return DriverOutput(
             status=status,
@@ -262,6 +297,7 @@ class AgyDriver:
             model=model,
             timeout_sec=timeout_sec,
             extra_env=env,
+            mode="auto",
         )
 
     def run_meta(
@@ -279,6 +315,7 @@ class AgyDriver:
             model=model,
             timeout_sec=timeout_sec,
             extra_env=None,
+            mode="plan",
         )
 
 

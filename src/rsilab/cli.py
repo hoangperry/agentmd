@@ -173,8 +173,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument(
         "--task-timeout",
         type=int,
-        default=120,
-        help="Per-task timeout in seconds.",
+        default=150,
+        help="Per-task timeout in seconds (default: 150).",
     )
     p_eval.add_argument("--out", default=None, help="Optional output directory.")
     p_eval.set_defaults(func=_cmd_eval)
@@ -201,8 +201,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_evolve.add_argument(
         "--task-timeout",
         type=int,
-        default=120,
-        help="Per-task timeout in seconds.",
+        default=150,
+        help="Per-task timeout in seconds (default: 150).",
     )
     p_evolve.add_argument(
         "--max-total-tokens",

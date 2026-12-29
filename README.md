@@ -13,7 +13,7 @@ Bounded Self-Improving Harness (RSI) evaluation lab built for the Antigravity (`
 - **Locked Acceptance Gate (`src/rsilab/gate.py`):** Hard train-only split isolation (`build_meta_feedback()` raises `ValueError` on any held-out leak), strict mean lift + zero-regression veto (`1.0 -> <1.0` rejected), and external `RSILAB_WRAPPER_MARKER` causal activation tracking.
 - **Built-in Baselines (`harnesses/`):** `h0_minimal` (2-line seed + no-op wrapper) vs `textbook_baseline` (Agent Anchor rules + One-Shot Pre-Finish Spec Audit + Final-State Contract wrapper) vs bounded 3-round evolved `h_final`.
 - **Drivers (`src/rsilab/drivers.py`):**
-  - `AgyDriver`: invokes `agy --sandbox --disable-slash-commands --mode accept-edits --output-format json --model <model> --print-timeout <sec>s -p <prompt>` (`-p <prompt>` strictly last).
+  - `AgyDriver`: invokes `agy --sandbox --disable-slash-commands --mode auto --output-format json --model <model> --print-timeout <sec>s -p <prompt>` for task execution (`run_task`) and `--mode plan` for read-only Meta-AGY patch generation (`run_meta`), with `-p <prompt>` strictly last. Normalizes `denied_actions` and non-`SUCCESS` exits to `DRIVER_ERROR` and `finished_reason == "print_timeout"` to `TIMEOUT`.
   - `MockDriver`: deterministic offline driver for `<1s` 3-round RSI E2E testing.
 - **Bounded Evolver & Reporting (`src/rsilab/evolver.py`, `src/rsilab/report.py`):** Runs up to `--rounds` train-only evolution rounds under a hard `--max-total-tokens` circuit breaker, evaluates `h_0`, `textbook_baseline`, and `h_final` once on the sealed `heldout` split at the end, and writes `summary.json`, `report.md`, `h_final/`, and per-round diffs/decisions under `--out`.
 
@@ -39,12 +39,12 @@ PYTHONPATH=src python3 -m rsilab compare --exp-dir runs/mock_e2e
 
 # 4. Evaluate a single task with real `agy` CLI
 PYTHONPATH=src python3 -m rsilab eval \
-  --harness harnesses/h0_minimal \
+  --harness harnesses/textbook_baseline \
   --split train \
   --task t01_semver_sorter \
   --driver agy \
   --exec-model gemini-4-carbon-low \
-  --task-timeout 90 \
+  --task-timeout 150 \
   --out runs/agy_smoke
 
 # 5. Run live 3-round RSI experiment with real `agy` CLI
@@ -54,7 +54,7 @@ PYTHONPATH=src python3 -m rsilab evolve \
   --meta-model gemini-4-neon-high \
   --rounds 3 \
   --repeats 1 \
-  --task-timeout 120 \
+  --task-timeout 150 \
   --max-total-tokens 1500000 \
   --out runs/live_exp
 ```

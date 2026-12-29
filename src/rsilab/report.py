@@ -123,8 +123,9 @@ def compute_experiment_summary(
 
     total_input = sum(r.input_tokens for r in all_exec_results)
     total_cache_read = sum(r.cache_read_tokens for r in all_exec_results)
+    cache_denom = total_input + total_cache_read
     cache_read_ratio = (
-        round(total_cache_read / total_input, 4) if total_input > 0 else 0.0
+        round(total_cache_read / cache_denom, 4) if cache_denom > 0 else 0.0
     )
 
     total_duration = round(

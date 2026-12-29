@@ -40,6 +40,8 @@ FORBIDDEN_WRAPPER_IMPORTS: frozenset[str] = frozenset(
         "webbrowser",
         "ctypes",
         "cffi",
+        "builtins",
+        "importlib",
     }
 )
 
@@ -109,9 +111,9 @@ def validate_tool_wrapper(source: str) -> list[str]:
             elif isinstance(node.func, ast.Attribute):
                 if node.func.attr == "import_module":
                     errors.append("tool_wrapper.py calls disallowed dynamic import_module")
-                for kw in node.keywords:
-                    if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
-                        errors.append("tool_wrapper.py uses disallowed shell=True")
+            for kw in node.keywords:
+                if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                    errors.append("tool_wrapper.py uses disallowed shell=True")
 
     if not errors:
         with tempfile.TemporaryDirectory(prefix="rsilab_pycompile_") as tmp_dir:

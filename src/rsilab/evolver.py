@@ -82,24 +82,36 @@ def parse_meta_patch(response_text: str) -> tuple[dict[str, Any] | None, str | N
     except json.JSONDecodeError:
         pass
 
-    match = _JSON_BLOCK_RE.search(text)
-    if match:
+    for match in _JSON_BLOCK_RE.finditer(text):
         try:
             parsed = json.loads(match.group(1))
             if isinstance(parsed, dict):
                 return parsed, None
         except json.JSONDecodeError:
-            pass
+            continue
 
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end > start:
+    # Fallback: raw_decode scan handles prose containing `{...}` and JSON strings
+    # containing embedded triple backticks that break non-greedy fence regexes.
+    decoder = json.JSONDecoder()
+    candidates: list[dict[str, Any]] = []
+    idx = 0
+    while True:
+        brace_idx = text.find("{", idx)
+        if brace_idx == -1:
+            break
         try:
-            parsed = json.loads(text[start : end + 1])
-            if isinstance(parsed, dict):
-                return parsed, None
-        except json.JSONDecodeError as exc:
-            return None, f"Invalid JSON in Meta-AGY response: {exc.msg}"
+            obj, end_idx = decoder.raw_decode(text, brace_idx)
+        except json.JSONDecodeError:
+            idx = brace_idx + 1
+            continue
+        if isinstance(obj, dict):
+            if "files" in obj:
+                return obj, None
+            candidates.append(obj)
+        idx = max(end_idx, brace_idx + 1)
+
+    if candidates:
+        return candidates[-1], None
 
     return None, "Could not parse JSON object from Meta-AGY response"
 
@@ -140,7 +152,7 @@ def run_evolution(
     meta_model: str = DEFAULT_META_MODEL,
     max_rounds: int = 3,
     repeats: int = 1,
-    task_timeout_sec: int = 120,
+    task_timeout_sec: int = 150,
     max_total_tokens: int = 1_500_000,
     eval_textbook_on_train: bool = True,
 ) -> ExperimentSummary:
