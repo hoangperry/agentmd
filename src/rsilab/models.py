@@ -18,11 +18,13 @@ class TaskSpec:
     spec_path: Path
     starter_dir: Path
     verify_script: Path
+    suite: str = "standard"  # "standard" or "hard"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "task_id": self.task_id,
             "split": self.split,
+            "suite": self.suite,
             "family": self.family,
             "task_dir": str(self.task_dir),
         }
@@ -100,6 +102,10 @@ class GateDecision:
     newly_passing_wrapper_rate: float | None
     tool_wrapper_modified: bool
     warnings: list[str] = field(default_factory=list)
+    token_delta_pct: float = 0.0
+    duration_delta_pct: float = 0.0
+    acceptance_type: str = "rejected"  # "accuracy" | "pareto_efficiency" | "rejected"
+    gate_mode: str = "accuracy"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -178,6 +184,11 @@ class ExperimentSummary:
     rounds: list[dict[str, Any]]
     per_task_matrix: dict[str, dict[str, dict[str, float]]]
     accepted_diffs: list[dict[str, Any]] = field(default_factory=list)
+    suite: str = "standard"
+    gate_mode: str = "accuracy"
+    min_efficiency_gain: float = 0.15
+    stats: dict[str, Any] = field(default_factory=dict)
+    split_efficiency: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

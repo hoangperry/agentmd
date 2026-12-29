@@ -37,7 +37,18 @@ TASK_FAMILY_MAP: dict[str, str] = {
     "t08_diff_applier": "debug_refactor",
     "h07_expr_eval": "debug_refactor",
     "h08_cache_lru_ttl": "debug_refactor",
+    # Hard Suite (Wave 1A)
+    "ht01_mini_vcs": "cli_final_state",
+    "ht02_mini_orm": "cli_final_state",
+    "ht03_toml_subset": "spec_edge_cases",
+    "ht04_glob_gitignore": "parsing_security",
+    "hh01_mini_buildsys": "cli_final_state",
+    "hh02_mini_http_router": "parsing_security",
+    "hh03_csv_sql_engine": "debug_refactor",
+    "hh04_markdown_ast": "parsing_security",
 }
+
+VALID_SUITES: frozenset[str] = frozenset({"standard", "hard", "all"})
 
 
 def find_repo_root(start: Path | None = None) -> Path:
@@ -57,16 +68,30 @@ def load_tasks(
     repo_root: Path,
     split: str = "all",
     task_id: str | None = None,
+    suite: str = "standard",
 ) -> list[TaskSpec]:
-    """Load frozen tasks from `tasks/train/` and/or `tasks/heldout/`."""
+    """Load frozen tasks from standard (`train`/`heldout`) and/or hard (`hard_train`/`hard_heldout`)."""
     if split not in {"train", "heldout", "all"}:
         raise ValueError(f"Invalid split '{split}'; expected 'train', 'heldout', or 'all'")
+    if suite not in VALID_SUITES:
+        raise ValueError(f"Invalid suite '{suite}'; expected 'standard', 'hard', or 'all'")
 
-    splits = ("train", "heldout") if split == "all" else (split,)
+    dir_entries: list[tuple[str, str, str]] = []
+    if suite in {"standard", "all"}:
+        if split in {"train", "all"}:
+            dir_entries.append(("train", "train", "standard"))
+        if split in {"heldout", "all"}:
+            dir_entries.append(("heldout", "heldout", "standard"))
+    if suite in {"hard", "all"}:
+        if split in {"train", "all"}:
+            dir_entries.append(("hard_train", "train", "hard"))
+        if split in {"heldout", "all"}:
+            dir_entries.append(("hard_heldout", "heldout", "hard"))
+
     specs: list[TaskSpec] = []
 
-    for sp in splits:
-        split_dir = repo_root / "tasks" / sp
+    for dir_name, logical_split, task_suite in dir_entries:
+        split_dir = repo_root / "tasks" / dir_name
         if not split_dir.is_dir():
             continue
         for entry in sorted(split_dir.iterdir()):
@@ -86,17 +111,18 @@ def load_tasks(
             specs.append(
                 TaskSpec(
                     task_id=tid,
-                    split=sp,
+                    split=logical_split,
                     family=family,
                     task_dir=entry.resolve(),
                     spec_path=spec_path.resolve(),
                     starter_dir=starter_dir.resolve(),
                     verify_script=verify_script.resolve(),
+                    suite=task_suite,
                 )
             )
 
     if task_id is not None and not specs:
-        raise ValueError(f"Task '{task_id}' not found in split '{split}'")
+        raise ValueError(f"Task '{task_id}' not found in suite '{suite}' split '{split}'")
     return specs
 
 
@@ -328,12 +354,21 @@ def evaluate_task(
         )
 
 
-def verify_all_tasks(repo_root: Path) -> tuple[bool, list[dict[str, Any]]]:
-    """Verify all 16 tasks: every starter MUST FAIL and every reference solution MUST PASS."""
-    tasks = load_tasks(repo_root, split="all")
+def verify_all_tasks(
+    repo_root: Path,
+    suite: str = "standard",
+) -> tuple[bool, list[dict[str, Any]]]:
+    """Verify frozen tasks in the requested suite: every starter MUST FAIL and every reference MUST PASS."""
+    tasks = load_tasks(repo_root, split="all", suite=suite)
     ref_root = repo_root / "tests" / "reference_solutions"
     rows: list[dict[str, Any]] = []
-    all_ok = len(tasks) == 16
+    if suite == "standard":
+        all_ok = len(tasks) == 16
+    elif suite == "all":
+        standard_count = sum(1 for t in tasks if t.suite == "standard")
+        all_ok = standard_count == 16 and len(tasks) >= 16
+    else:
+        all_ok = len(tasks) > 0
 
     for task in tasks:
         # 1. Starter must FAIL hidden_verify.py
@@ -398,6 +433,7 @@ def verify_all_tasks(repo_root: Path) -> tuple[bool, list[dict[str, Any]]]:
             {
                 "task_id": task.task_id,
                 "split": task.split,
+                "suite": task.suite,
                 "family": task.family,
                 "starter_failed": starter_failed_as_expected,
                 "starter_assertions": f"{starter_grade['assertions_passed']}/{starter_grade['assertions_total']}",

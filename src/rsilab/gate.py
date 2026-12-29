@@ -1,4 +1,4 @@
-"""Locked RSIBench-style acceptance gate, split isolation, and causal tracking."""
+"""Locked RSIBench-style acceptance gate (accuracy & Pareto), split isolation, and causal tracking."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ CANONICAL_CLUSTERS: tuple[str, ...] = (
     "runtime_or_syntax",
     "timeout_or_driver",
 )
+
+VALID_GATE_MODES: frozenset[str] = frozenset({"accuracy", "pareto"})
 
 
 def assert_train_only(
@@ -40,9 +42,50 @@ def _sanitize_excerpt(text: str, max_len: int = 240) -> str:
     return cleaned
 
 
+def build_costliest_tasks(
+    results: list[AttemptResult],
+    known_heldout_ids: set[str],
+    *,
+    top_k: int = 8,
+) -> list[dict[str, Any]]:
+    """Rank strictly train-only tasks by total tokens and duration for Pareto optimization."""
+    assert_train_only(results, known_heldout_ids)
+    by_task: dict[str, list[AttemptResult]] = defaultdict(list)
+    for res in results:
+        by_task[res.task_id].append(res)
+
+    leaderboard: list[dict[str, Any]] = []
+    for task_id, items in by_task.items():
+        n = len(items)
+        total_tokens = sum(r.total_tokens for r in items)
+        total_dur = sum(r.duration_seconds for r in items)
+        mean_score = sum(r.score for r in items) / n
+        mean_turns = sum(r.num_turns for r in items) / n
+        leaderboard.append(
+            {
+                "task_id": task_id,
+                "family": items[0].family,
+                "mean_score": round(mean_score, 4),
+                "total_tokens": total_tokens,
+                "mean_tokens": round(total_tokens / n, 1),
+                "total_duration_seconds": round(total_dur, 3),
+                "mean_duration_seconds": round(total_dur / n, 3),
+                "mean_turns": round(mean_turns, 2),
+            }
+        )
+
+    leaderboard.sort(
+        key=lambda row: (-row["total_tokens"], -row["total_duration_seconds"], row["task_id"])
+    )
+    return leaderboard[:top_k]
+
+
 def build_meta_feedback(
     results: list[AttemptResult],
     known_heldout_ids: set[str],
+    *,
+    include_costliest: bool = False,
+    top_k_costliest: int = 8,
 ) -> dict[str, Any]:
     """Build sanitized, strictly train-only clustered failure feedback for Meta-AGY."""
     assert_train_only(results, known_heldout_ids)
@@ -84,7 +127,7 @@ def build_meta_feedback(
     total_attempts = len(results)
     mean_pass = (sum(r.score for r in results) / total_attempts) if total_attempts else 0.0
 
-    return {
+    feedback: dict[str, Any] = {
         "split": "train",
         "total_attempts": total_attempts,
         "train_mean_score": round(mean_pass, 4),
@@ -97,6 +140,17 @@ def build_meta_feedback(
         else 0.0,
         "failure_clusters": {k: v for k, v in by_cluster.items() if v},
     }
+
+    if include_costliest:
+        feedback["total_train_tokens"] = sum(r.total_tokens for r in results)
+        feedback["total_train_duration_seconds"] = round(
+            sum(r.duration_seconds for r in results), 3
+        )
+        feedback["costliest_tasks"] = build_costliest_tasks(
+            results, known_heldout_ids, top_k=top_k_costliest
+        )
+
+    return feedback
 
 
 def _per_task_means(results: list[AttemptResult]) -> dict[str, float]:
@@ -117,9 +171,16 @@ def evaluate_candidate(
     known_heldout_ids: set[str],
     *,
     min_improved: int = 1,
+    gate_mode: str = "accuracy",
+    min_efficiency_gain: float = 0.15,
     extra_candidate_paths: Iterable[str] | None = None,
 ) -> GateDecision:
     """Evaluate a candidate harness against locked RSIBench-style acceptance rules."""
+    if gate_mode not in VALID_GATE_MODES:
+        raise ValueError(f"Invalid gate_mode '{gate_mode}'; expected one of {sorted(VALID_GATE_MODES)}")
+    if min_efficiency_gain < 0.0 or min_efficiency_gain >= 1.0:
+        raise ValueError("min_efficiency_gain must be in [0.0, 1.0)")
+
     assert_train_only(current_results, known_heldout_ids)
     assert_train_only(candidate_results, known_heldout_ids)
 
@@ -158,6 +219,29 @@ def evaluate_candidate(
         else:
             unchanged_tasks.append(tid)
 
+    # Train-only efficiency deltas (negative delta_pct means savings / faster).
+    curr_tokens = sum(r.total_tokens for r in current_results)
+    cand_tokens = sum(r.total_tokens for r in candidate_results)
+    token_reduction_ratio = (
+        (curr_tokens - cand_tokens) / curr_tokens if curr_tokens > 0 else 0.0
+    )
+    token_delta_pct = (
+        round(((cand_tokens - curr_tokens) / curr_tokens) * 100.0, 2)
+        if curr_tokens > 0
+        else 0.0
+    )
+
+    curr_duration = sum(r.duration_seconds for r in current_results)
+    cand_duration = sum(r.duration_seconds for r in candidate_results)
+    duration_reduction_ratio = (
+        (curr_duration - cand_duration) / curr_duration if curr_duration > 0 else 0.0
+    )
+    duration_delta_pct = (
+        round(((cand_duration - curr_duration) / curr_duration) * 100.0, 2)
+        if curr_duration > 0
+        else 0.0
+    )
+
     # Causal Activation Rate across passing and newly-passing train rollouts.
     passing_rollouts = [r for r in candidate_results if r.passed]
     causal_activation_rate = (
@@ -183,34 +267,76 @@ def evaluate_candidate(
         elif not newly_passing_rollouts and passing_rollouts and causal_activation_rate == 0.0:
             warnings.append("possible_non_causal_lift")
 
-    reasons: list[str] = []
+    hard_reasons: list[str] = []
     if validation_errors:
-        reasons.extend(validation_errors)
+        hard_reasons.extend(validation_errors)
 
     if set(curr_scores.keys()) != set(cand_scores.keys()):
-        reasons.append("Mismatched task sets between current and candidate train results")
-
-    if candidate_mean <= current_mean:
-        reasons.append(
-            f"No strict mean lift: candidate={candidate_mean:.4f} <= current={current_mean:.4f}"
-        )
-
-    if len(improved_tasks) < min_improved:
-        reasons.append(
-            f"Insufficient improved tasks: {len(improved_tasks)} < {min_improved}"
-        )
+        hard_reasons.append("Mismatched task sets between current and candidate train results")
 
     if regressed_tasks:
-        reasons.append(
+        hard_reasons.append(
             "Zero-regression veto triggered on previously passing tasks: "
             + ", ".join(regressed_tasks)
         )
 
-    accepted = len(reasons) == 0
-    if accepted:
-        reasons.append(
-            f"Accepted: train mean +{delta * 100:.2f}pp ({len(improved_tasks)} improved, 0 regressions)"
-        )
+    reasons: list[str] = list(hard_reasons)
+    accepted = False
+    acceptance_type = "rejected"
+
+    if gate_mode == "accuracy":
+        if candidate_mean <= current_mean:
+            reasons.append(
+                f"No strict mean lift: candidate={candidate_mean:.4f} <= current={current_mean:.4f}"
+            )
+        if len(improved_tasks) < min_improved:
+            reasons.append(
+                f"Insufficient improved tasks: {len(improved_tasks)} < {min_improved}"
+            )
+        if len(reasons) == 0:
+            accepted = True
+            acceptance_type = "accuracy"
+            reasons.append(
+                f"Accepted: train mean +{delta * 100:.2f}pp ({len(improved_tasks)} improved, 0 regressions)"
+            )
+    else:
+        # Pareto mode: hard checks & Zero-Regression Veto apply FIRST.
+        if not hard_reasons:
+            accuracy_dominant = (
+                candidate_mean > current_mean and len(improved_tasks) >= min_improved
+            )
+            eff_threshold = min_efficiency_gain
+            pareto_efficient = candidate_mean >= current_mean and (
+                round(token_reduction_ratio, 12) >= eff_threshold
+                or round(duration_reduction_ratio, 12) >= eff_threshold
+            )
+            if accuracy_dominant:
+                accepted = True
+                acceptance_type = "accuracy"
+                reasons.append(
+                    f"Accepted (accuracy): train mean +{delta * 100:.2f}pp "
+                    f"({len(improved_tasks)} improved, 0 regressions; "
+                    f"tokens {token_delta_pct:+.1f}%, duration {duration_delta_pct:+.1f}%)"
+                )
+            elif pareto_efficient:
+                accepted = True
+                acceptance_type = "pareto_efficiency"
+                reasons.append(
+                    f"Accepted (pareto_efficiency): train mean {candidate_mean:.4f} >= {current_mean:.4f}, "
+                    f"tokens {token_delta_pct:+.1f}%, duration {duration_delta_pct:+.1f}% "
+                    f"(threshold >= {eff_threshold * 100:.1f}% reduction, 0 regressions)"
+                )
+            else:
+                if candidate_mean < current_mean:
+                    reasons.append(
+                        f"Mean score decreased: candidate={candidate_mean:.4f} < current={current_mean:.4f}"
+                    )
+                else:
+                    reasons.append(
+                        f"No Pareto dominance: mean delta {delta * 100:+.2f}pp, "
+                        f"tokens {token_delta_pct:+.1f}%, duration {duration_delta_pct:+.1f}% "
+                        f"(need accuracy lift or >= {eff_threshold * 100:.1f}% token/duration reduction)"
+                    )
 
     return GateDecision(
         accepted=accepted,
@@ -229,4 +355,8 @@ def evaluate_candidate(
         ),
         tool_wrapper_modified=tool_wrapper_modified,
         warnings=warnings,
+        token_delta_pct=token_delta_pct,
+        duration_delta_pct=duration_delta_pct,
+        acceptance_type=acceptance_type,
+        gate_mode=gate_mode,
     )

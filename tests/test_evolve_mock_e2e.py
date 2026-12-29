@@ -317,12 +317,13 @@ class TestAgyDriverContract(unittest.TestCase):
         self.assertLessEqual(summary.cache_read_ratio, 1.0)
         self.assertEqual(summary.cache_read_ratio, round(16840 / (2897 + 16840), 4))
 
-    def test_cli_default_task_timeout_is_150(self) -> None:
+    def test_cli_default_task_timeout_is_180_and_meta_timeout_is_240(self) -> None:
         parser = build_parser()
         eval_args = parser.parse_args(["eval", "--harness", "harnesses/h0_minimal"])
         evolve_args = parser.parse_args(["evolve"])
-        self.assertEqual(eval_args.task_timeout, 150)
-        self.assertEqual(evolve_args.task_timeout, 150)
+        self.assertEqual(eval_args.task_timeout, 180)
+        self.assertEqual(evolve_args.task_timeout, 180)
+        self.assertEqual(evolve_args.meta_timeout, 240)
 
     def test_parse_agy_json_clean_and_with_preamble_noise(self) -> None:
         clean = json.dumps(

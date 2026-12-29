@@ -1,7 +1,8 @@
-"""Bounded Recursive Self-Improvement (RSI) evolution loop."""
+"""Bounded Recursive Self-Improvement (RSI) evolution loop with Pareto gate and bounded parallelism."""
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import re
 import tempfile
@@ -10,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from rsilab.drivers import DEFAULT_EXEC_MODEL, DEFAULT_META_MODEL, Driver
-from rsilab.gate import build_meta_feedback, evaluate_candidate
+from rsilab.gate import VALID_GATE_MODES, build_meta_feedback, evaluate_candidate
 from rsilab.harness import (
     MAX_PROMPT_CHARS,
     MUTABLE_FILES,
@@ -26,7 +27,7 @@ from rsilab.tasks import evaluate_task, load_tasks
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 
 META_STATIC_PREFIX = f"""# Meta-Harness Evolver Protocol (Invariant Agent Anchor)
-You are optimizing a 3-file coding agent harness based ONLY on training-split failure diagnostics.
+You are optimizing a 3-file coding agent harness based ONLY on training-split diagnostics.
 
 Hard Rules:
 1. You may ONLY propose edits to these exact 3 mutable files: {", ".join(MUTABLE_FILES)}.
@@ -34,10 +35,10 @@ Hard Rules:
 3. Combined length of `coding_session.md` + `prompt_rules.md` MUST be <= {MAX_PROMPT_CHARS} characters.
 4. `tool_wrapper.py` MUST use Python 3.11+ standard library only (no network imports, no eval/exec, no shell=True) and compile cleanly.
 5. `tool_wrapper.py` MUST record invocation by writing to `os.environ.get("RSILAB_WRAPPER_MARKER")` when set, without creating stray files inside the workspace.
-6. Optimize general engineering discipline (spec audit, edge-case checks, final-state hygiene, regression safety) — NEVER hardcode task-specific answers.
+6. Optimize general engineering discipline (spec audit, edge-case checks, final-state hygiene, regression safety, and token/latency efficiency) — NEVER hardcode task-specific answers.
 7. Respond with ONLY a single JSON object matching this exact schema:
 {{
-  "rationale": "concise explanation of targeted failure clusters",
+  "rationale": "concise explanation of targeted failure clusters or efficiency bottlenecks",
   "target_files": ["coding_session.md", "prompt_rules.md", "tool_wrapper.py"],
   "files": {{
     "coding_session.md": "...full file content...",
@@ -56,9 +57,19 @@ def build_meta_prompt(
     """Build Agent Anchor meta-prompt with static rules first and train-only feedback after."""
     current_files_json = json.dumps(current_harness.files, indent=2, sort_keys=True)
     feedback_json = json.dumps(feedback, indent=2, sort_keys=True)
+    pareto_note = ""
+    if feedback.get("optimization_mode") == "pareto_efficiency":
+        min_gain = float(feedback.get("min_efficiency_gain", 0.15)) * 100.0
+        pareto_note = (
+            "\n# Pareto Efficiency Objective (Train Accuracy Saturated at 100%)\n"
+            f"All training tasks currently pass. Optimize the harness to reduce total tokens and/or duration "
+            f"by at least {min_gain:.0f}% across the `costliest_tasks` leaderboard WITHOUT losing accuracy on any task "
+            "(Zero-Regression Veto remains strictly active).\n"
+        )
     return (
         META_STATIC_PREFIX
-        + f"\n# Round {round_index} Train-Only Failure Diagnostics\n"
+        + pareto_note
+        + f"\n# Round {round_index} Train-Only Diagnostics\n"
         + "```json\n"
         + feedback_json
         + "\n```\n\n"
@@ -82,11 +93,14 @@ def parse_meta_patch(response_text: str) -> tuple[dict[str, Any] | None, str | N
     except json.JSONDecodeError:
         pass
 
+    fenced_candidates: list[dict[str, Any]] = []
     for match in _JSON_BLOCK_RE.finditer(text):
         try:
             parsed = json.loads(match.group(1))
             if isinstance(parsed, dict):
-                return parsed, None
+                if "files" in parsed:
+                    return parsed, None
+                fenced_candidates.append(parsed)
         except json.JSONDecodeError:
             continue
 
@@ -110,10 +124,19 @@ def parse_meta_patch(response_text: str) -> tuple[dict[str, Any] | None, str | N
             candidates.append(obj)
         idx = max(end_idx, brace_idx + 1)
 
+    if fenced_candidates:
+        return fenced_candidates[-1], None
     if candidates:
         return candidates[-1], None
 
     return None, "Could not parse JSON object from Meta-AGY response"
+
+
+def validate_parallel(parallel: int) -> int:
+    """Validate bounded concurrency setting (1 <= parallel <= 8)."""
+    if not isinstance(parallel, int) or isinstance(parallel, bool) or not (1 <= parallel <= 8):
+        raise ValueError(f"parallel must be an integer between 1 and 8 inclusive, got {parallel!r}")
+    return parallel
 
 
 def evaluate_split(
@@ -125,12 +148,24 @@ def evaluate_split(
     repeats: int,
     task_timeout_sec: int,
     repo_root: Path,
+    parallel: int = 1,
 ) -> list[AttemptResult]:
-    """Evaluate a harness across all tasks in a split for `repeats` attempts each."""
-    results: list[AttemptResult] = []
-    for repeat_idx in range(repeats):
-        for task in tasks:
-            res = evaluate_task(
+    """Evaluate a harness across all tasks in a split for `repeats` attempts each.
+
+    Supports bounded parallelism (`1 <= parallel <= 8`). Every attempt runs in its own
+    isolated TemporaryDirectory with its own external wrapper marker and subprocess.
+    Returned results are deterministically sorted by `(task_id, repeat_index)`.
+    """
+    workers = validate_parallel(parallel)
+    jobs: list[tuple[int, TaskSpec]] = [
+        (repeat_idx, task)
+        for repeat_idx in range(repeats)
+        for task in tasks
+    ]
+
+    if workers == 1 or len(jobs) <= 1:
+        results = [
+            evaluate_task(
                 task=task,
                 harness=harness,
                 driver=driver,
@@ -139,7 +174,28 @@ def evaluate_split(
                 task_timeout_sec=task_timeout_sec,
                 repo_root=repo_root,
             )
-            results.append(res)
+            for repeat_idx, task in jobs
+        ]
+    else:
+        results = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [
+                pool.submit(
+                    evaluate_task,
+                    task=task,
+                    harness=harness,
+                    driver=driver,
+                    exec_model=exec_model,
+                    repeat_index=repeat_idx,
+                    task_timeout_sec=task_timeout_sec,
+                    repo_root=repo_root,
+                )
+                for repeat_idx, task in jobs
+            ]
+            for fut in concurrent.futures.as_completed(futures):
+                results.append(fut.result())
+
+    results.sort(key=lambda r: (r.task_id, r.repeat_index))
     return results
 
 
@@ -152,11 +208,20 @@ def run_evolution(
     meta_model: str = DEFAULT_META_MODEL,
     max_rounds: int = 3,
     repeats: int = 1,
-    task_timeout_sec: int = 150,
+    task_timeout_sec: int = 180,
+    meta_timeout_sec: int = 240,
     max_total_tokens: int = 1_500_000,
     eval_textbook_on_train: bool = True,
+    suite: str = "standard",
+    gate_mode: str = "accuracy",
+    min_efficiency_gain: float = 0.15,
+    parallel: int = 1,
 ) -> ExperimentSummary:
     """Run the complete bounded RSI loop and final sealed held-out comparison."""
+    if gate_mode not in VALID_GATE_MODES:
+        raise ValueError(f"Invalid gate_mode '{gate_mode}'; expected one of {sorted(VALID_GATE_MODES)}")
+    workers = validate_parallel(parallel)
+
     exp_dir = out_dir.resolve()
     rounds_dir = exp_dir / "rounds"
     rounds_dir.mkdir(parents=True, exist_ok=True)
@@ -170,8 +235,8 @@ def run_evolution(
         name="textbook_baseline",
     )
 
-    train_tasks = load_tasks(repo_root, split="train")
-    heldout_tasks = load_tasks(repo_root, split="heldout")
+    train_tasks = load_tasks(repo_root, split="train", suite=suite)
+    heldout_tasks = load_tasks(repo_root, split="heldout", suite=suite)
     known_heldout_ids = {t.task_id for t in heldout_tasks}
 
     all_exec_results: list[AttemptResult] = []
@@ -188,6 +253,7 @@ def run_evolution(
         repeats=repeats,
         task_timeout_sec=task_timeout_sec,
         repo_root=repo_root,
+        parallel=workers,
     )
     all_exec_results.extend(h0_train)
     total_tokens += sum(r.total_tokens for r in h0_train)
@@ -207,14 +273,28 @@ def run_evolution(
             stopped_reason = "token_budget_exceeded"
             break
 
-        if overall_mean(current_train_results) >= 1.0:
+        train_mean_now = overall_mean(current_train_results)
+        if train_mean_now >= 1.0 and gate_mode == "accuracy":
             stopped_reason = "train_saturated"
             break
 
         round_dir = rounds_dir / f"round_{round_idx}"
         round_dir.mkdir(parents=True, exist_ok=True)
 
-        feedback = build_meta_feedback(current_train_results, known_heldout_ids)
+        include_costliest = gate_mode == "pareto"
+        feedback = build_meta_feedback(
+            current_train_results,
+            known_heldout_ids,
+            include_costliest=include_costliest,
+        )
+        if gate_mode == "pareto":
+            feedback["gate_mode"] = "pareto"
+            feedback["min_efficiency_gain"] = min_efficiency_gain
+            if train_mean_now >= 1.0:
+                feedback["optimization_mode"] = "pareto_efficiency"
+            else:
+                feedback["optimization_mode"] = "accuracy_or_pareto"
+
         (round_dir / "meta_feedback.json").write_text(
             json.dumps(feedback, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
@@ -226,7 +306,7 @@ def run_evolution(
                 work_dir=Path(meta_tmp),
                 prompt=meta_prompt,
                 model=meta_model,
-                timeout_sec=task_timeout_sec,
+                timeout_sec=meta_timeout_sec,
                 round_index=round_idx,
                 current_harness=current_harness,
             )
@@ -241,7 +321,10 @@ def run_evolution(
         )
 
         candidate_name = f"h_r{round_idx}"
-        if meta_out.status in {"TIMEOUT", "DRIVER_ERROR"}:
+        if (
+            meta_out.status in {"TIMEOUT", "DRIVER_ERROR"}
+            or meta_out.status.upper() != "SUCCESS"
+        ):
             rec = RoundRecord(
                 round_index=round_idx,
                 parent_harness_name=current_harness.name,
@@ -351,6 +434,7 @@ def run_evolution(
             repeats=repeats,
             task_timeout_sec=task_timeout_sec,
             repo_root=repo_root,
+            parallel=workers,
         )
         all_exec_results.extend(candidate_train_results)
         total_tokens += sum(r.total_tokens for r in candidate_train_results)
@@ -365,6 +449,8 @@ def run_evolution(
             current_results=current_train_results,
             candidate_results=candidate_train_results,
             known_heldout_ids=known_heldout_ids,
+            gate_mode=gate_mode,
+            min_efficiency_gain=min_efficiency_gain,
         )
 
         rec = RoundRecord(
@@ -418,6 +504,7 @@ def run_evolution(
             repeats=repeats,
             task_timeout_sec=task_timeout_sec,
             repo_root=repo_root,
+            parallel=workers,
         )
         all_exec_results.extend(textbook_train_results)
         total_tokens += sum(r.total_tokens for r in textbook_train_results)
@@ -435,6 +522,7 @@ def run_evolution(
         repeats=repeats,
         task_timeout_sec=task_timeout_sec,
         repo_root=repo_root,
+        parallel=workers,
     )
     all_exec_results.extend(h0_heldout)
 
@@ -446,6 +534,7 @@ def run_evolution(
         repeats=repeats,
         task_timeout_sec=task_timeout_sec,
         repo_root=repo_root,
+        parallel=workers,
     )
     all_exec_results.extend(textbook_heldout)
 
@@ -462,6 +551,7 @@ def run_evolution(
             repeats=repeats,
             task_timeout_sec=task_timeout_sec,
             repo_root=repo_root,
+            parallel=workers,
         )
         all_exec_results.extend(hfinal_heldout)
 
@@ -503,6 +593,9 @@ def run_evolution(
         all_exec_results=all_exec_results,
         meta_tokens_total=meta_tokens_total,
         meta_duration_total=meta_duration_total,
+        suite=suite,
+        gate_mode=gate_mode,
+        min_efficiency_gain=min_efficiency_gain,
     )
     write_experiment_artifacts(exp_dir, summary)
     return summary

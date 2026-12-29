@@ -339,6 +339,16 @@ _MOCK_TASK_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "h06_log_redactor": ("edge_checklist",),
     "h07_expr_eval": (),
     "h08_cache_lru_ttl": ("regression_guard",),
+    # Hard Train (Wave 1A)
+    "ht01_mini_vcs": (),
+    "ht02_mini_orm": ("final_state_contract",),
+    "ht03_toml_subset": ("spec_audit",),
+    "ht04_glob_gitignore": ("edge_checklist", "regression_guard"),
+    # Hard Held-out (Wave 1A)
+    "hh01_mini_buildsys": ("final_state_contract",),
+    "hh02_mini_http_router": ("spec_audit", "edge_checklist"),
+    "hh03_csv_sql_engine": ("spec_audit",),
+    "hh04_markdown_ast": ("edge_checklist", "regression_guard"),
 }
 
 
@@ -362,6 +372,8 @@ def _extract_mock_capabilities(harness: HarnessSnapshot) -> set[str]:
         caps.add("regression_guard")
     if "skip_smoke" in text or "overwrite_blindly" in text:
         caps.add("regressive_bug")
+    if "concise" in text or "minimal-turns" in text or "token-efficient" in text:
+        caps.add("token_efficient")
     return caps
 
 
@@ -425,11 +437,11 @@ class MockDriver:
         caps = _extract_mock_capabilities(harness)
         required = _MOCK_TASK_REQUIREMENTS.get(task_id, ("spec_audit",))
 
-        # Simulate a regression on t01_semver_sorter when a bad candidate sets regressive_bug.
-        if "regressive_bug" in caps and task_id == "t01_semver_sorter":
+        # Simulate a regression on baseline-passing task when a bad candidate sets regressive_bug.
+        if "regressive_bug" in caps and task_id in {"t01_semver_sorter", "ht01_mini_vcs"}:
             passed = False
             cluster = "runtime_or_syntax"
-            details = "Mock regression triggered on t01_semver_sorter by aggressive harness rule"
+            details = f"Mock regression triggered on {task_id} by aggressive harness rule"
         else:
             passed = all(req in caps for req in required)
             if passed:
@@ -445,19 +457,22 @@ class MockDriver:
                 missing = [req for req in required if req not in caps]
                 details = f"Missed edge cases (missing harness capabilities: {', '.join(missing)})"
 
-        assertions_total = 8
+        assertions_total = 10 if task_id.startswith(("ht", "hh")) else 8
         assertions_passed = assertions_total if passed else 3
-        input_tokens = 2400 + len(prompt) // 4
+        prompt_tax = harness.prompt_chars // 2
+        eff_factor = 0.72 if "token_efficient" in caps else 1.0
+        input_tokens = int((2400 + len(prompt) // 4 + prompt_tax) * eff_factor)
         cache_read_tokens = int(input_tokens * 0.65)
-        output_tokens = 320 if passed else 260
-        thinking_tokens = 120
+        output_tokens = int((320 if passed else 260) * eff_factor)
+        thinking_tokens = int(120 * eff_factor)
         total_tokens = input_tokens + output_tokens + thinking_tokens
+        duration_seconds = round((0.02 + harness.prompt_chars / 200000.0) * eff_factor, 4)
 
         return DriverOutput(
             status="SUCCESS",
             exit_code=0,
             response="Mock execution completed.",
-            duration_seconds=0.02,
+            duration_seconds=duration_seconds,
             num_turns=3 if passed else 2,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
@@ -540,20 +555,40 @@ class MockDriver:
                 },
             }
 
+        if round_index == 3:
+            return {
+                "rationale": (
+                    "Round 3: Add disciplined boundary/escaping edge-case checklist and "
+                    "regression-safe preservation check without unsafe shortcuts."
+                ),
+                "target_files": ["coding_session.md", "prompt_rules.md"],
+                "files": {
+                    "prompt_rules.md": (
+                        current_harness.files["prompt_rules.md"].rstrip()
+                        + "\nPreserve existing public APIs and verify boundary/escaping edge cases and multi-hunk regression safety.\n"
+                    ),
+                    "coding_session.md": (
+                        current_harness.files["coding_session.md"].rstrip()
+                        + "\n5. Run an edge-case checklist (boundary values, escaping, rollback, concurrency) and preserve existing behavior against regressions.\n"
+                    ),
+                },
+            }
+
         return {
             "rationale": (
-                "Round 3: Add disciplined boundary/escaping edge-case checklist and "
-                "regression-safe preservation check without unsafe shortcuts."
+                f"Round {round_index}: Compress harness instructions into a concise, token-efficient "
+                "protocol preserving all edge-case, final-state, and regression guards."
             ),
             "target_files": ["coding_session.md", "prompt_rules.md"],
             "files": {
                 "prompt_rules.md": (
-                    current_harness.files["prompt_rules.md"].rstrip()
-                    + "\nPreserve existing public APIs and verify boundary/escaping edge cases and multi-hunk regression safety.\n"
+                    "Concise token-efficient stdlib-only Python 3.11+ rules (no eval/exec).\n"
+                    "Keep zero stray files (final-state atomic writes), verify boundary/escaping edge-case checklist and regression safety.\n"
                 ),
                 "coding_session.md": (
-                    current_harness.files["coding_session.md"].rstrip()
-                    + "\n5. Run an edge-case checklist (boundary values, escaping, rollback, concurrency) and preserve existing behavior against regressions.\n"
+                    "1. Spec audit: extract signatures, edge cases, and boundary/escaping rules.\n"
+                    "2. Implement concisely in minimal-turns without regressions.\n"
+                    "3. Run `python3 tool_wrapper.py` to verify final-state cleanliness.\n"
                 ),
             },
         }
