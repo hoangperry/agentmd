@@ -140,7 +140,7 @@ def paired_permutation_pvalue(
         return 1.0
 
     obs = abs(sum(diffs))
-    eps = 1e-12
+    eps = max(1e-12, 1e-12 * abs(obs))
 
     if n <= 12:
         total = 1 << n

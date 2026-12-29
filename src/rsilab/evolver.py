@@ -11,8 +11,16 @@ from pathlib import Path
 from typing import Any
 
 from rsilab.drivers import DEFAULT_EXEC_MODEL, DEFAULT_META_MODEL, Driver
-from rsilab.gate import VALID_GATE_MODES, build_meta_feedback, evaluate_candidate
+from rsilab.gate import (
+    VALID_GATE_MODES,
+    assert_prior_rounds_train_only,
+    build_meta_feedback,
+    evaluate_candidate,
+    summarize_round_for_meta,
+)
 from rsilab.harness import (
+    FORBIDDEN_WRAPPER_CALLS,
+    FORBIDDEN_WRAPPER_IMPORTS,
     MAX_PROMPT_CHARS,
     MUTABLE_FILES,
     load_harness,
@@ -25,6 +33,8 @@ from rsilab.report import compute_experiment_summary, overall_mean, write_experi
 from rsilab.tasks import evaluate_task, load_tasks
 
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+_FORBIDDEN_WRAPPER_IMPORTS_LIST = ", ".join(sorted(FORBIDDEN_WRAPPER_IMPORTS))
+_FORBIDDEN_WRAPPER_CALLS_LIST = ", ".join(sorted(FORBIDDEN_WRAPPER_CALLS))
 
 META_STATIC_PREFIX = f"""# Meta-Harness Evolver Protocol (Invariant Agent Anchor)
 You are optimizing a 3-file coding agent harness based ONLY on training-split diagnostics.
@@ -33,7 +43,11 @@ Hard Rules:
 1. You may ONLY propose edits to these exact 3 mutable files: {", ".join(MUTABLE_FILES)}.
 2. NEVER reference or modify any external files, task files, verifiers, or paths outside the 3 mutable files.
 3. Combined length of `coding_session.md` + `prompt_rules.md` MUST be <= {MAX_PROMPT_CHARS} characters.
-4. `tool_wrapper.py` MUST use Python 3.11+ standard library only (no network imports, no eval/exec, no shell=True) and compile cleanly.
+4. `tool_wrapper.py` MUST use Python 3.11+ standard library only, compile cleanly via `py_compile`, and pass all static AST rules:
+   - Forbidden imports (NEVER import or from-import any of these): {_FORBIDDEN_WRAPPER_IMPORTS_LIST}.
+   - No relative imports and no dynamic `import_module` calls.
+   - Forbidden builtin calls: {_FORBIDDEN_WRAPPER_CALLS_LIST}.
+   - Subprocess calls MUST enforce `shell=False` (NEVER pass `shell=True`).
 5. `tool_wrapper.py` MUST record invocation by writing to `os.environ.get("RSILAB_WRAPPER_MARKER")` when set, without creating stray files inside the workspace.
 6. Optimize general engineering discipline (spec audit, edge-case checks, final-state hygiene, regression safety, and token/latency efficiency) — NEVER hardcode task-specific answers.
 7. Respond with ONLY a single JSON object matching this exact schema:
@@ -53,6 +67,9 @@ def build_meta_prompt(
     feedback: dict[str, Any],
     current_harness: HarnessSnapshot,
     round_index: int,
+    *,
+    prior_rounds: list[dict[str, Any]] | None = None,
+    known_heldout_ids: set[str] | None = None,
 ) -> str:
     """Build Agent Anchor meta-prompt with static rules first and train-only feedback after."""
     current_files_json = json.dumps(current_harness.files, indent=2, sort_keys=True)
@@ -66,9 +83,21 @@ def build_meta_prompt(
             f"by at least {min_gain:.0f}% across the `costliest_tasks` leaderboard WITHOUT losing accuracy on any task "
             "(Zero-Regression Veto remains strictly active).\n"
         )
+    prior_rounds_section = ""
+    if prior_rounds:
+        if known_heldout_ids is not None:
+            assert_prior_rounds_train_only(prior_rounds, known_heldout_ids)
+        prior_rounds_json = json.dumps(prior_rounds, indent=2, sort_keys=True)
+        prior_rounds_section = (
+            "\n# Prior Round Gate & Validation Feedback (Do NOT repeat rejected errors)\n"
+            + "```json\n"
+            + prior_rounds_json
+            + "\n```\n"
+        )
     return (
         META_STATIC_PREFIX
         + pareto_note
+        + prior_rounds_section
         + f"\n# Round {round_index} Train-Only Diagnostics\n"
         + "```json\n"
         + feedback_json
@@ -265,6 +294,7 @@ def run_evolution(
     current_harness = h0
     current_train_results = h0_train
     round_records: list[RoundRecord] = []
+    prior_rounds: list[dict[str, Any]] = []
     stopped_reason = "completed_max_rounds"
 
     # Step B: Bounded RSI evolution loop (train split ONLY)
@@ -300,7 +330,13 @@ def run_evolution(
             encoding="utf-8",
         )
 
-        meta_prompt = build_meta_prompt(feedback, current_harness, round_idx)
+        meta_prompt = build_meta_prompt(
+            feedback,
+            current_harness,
+            round_idx,
+            prior_rounds=prior_rounds,
+            known_heldout_ids=known_heldout_ids,
+        )
         with tempfile.TemporaryDirectory(prefix=f"rsilab_meta_r{round_idx}_") as meta_tmp:
             meta_out = driver.run_meta(
                 work_dir=Path(meta_tmp),
@@ -341,6 +377,7 @@ def run_evolution(
                 promoted=False,
             )
             round_records.append(rec)
+            prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))
             (round_dir / "decision.json").write_text(
                 json.dumps(rec.to_dict(), indent=2) + "\n",
                 encoding="utf-8",
@@ -365,6 +402,7 @@ def run_evolution(
                 promoted=False,
             )
             round_records.append(rec)
+            prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))
             (round_dir / "decision.json").write_text(
                 json.dumps(rec.to_dict(), indent=2) + "\n",
                 encoding="utf-8",
@@ -407,6 +445,7 @@ def run_evolution(
                 promoted=False,
             )
             round_records.append(rec)
+            prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))
             (round_dir / "decision.json").write_text(
                 json.dumps(rec.to_dict(), indent=2) + "\n",
                 encoding="utf-8",
@@ -469,6 +508,7 @@ def run_evolution(
             promoted=decision.accepted,
         )
         round_records.append(rec)
+        prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))
         (round_dir / "decision.json").write_text(
             json.dumps(rec.to_dict(), indent=2) + "\n",
             encoding="utf-8",

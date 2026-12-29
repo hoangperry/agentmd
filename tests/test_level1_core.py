@@ -13,10 +13,20 @@ from pathlib import Path
 from rsilab.ablation import ABLATION_ORDER, run_ablation
 from rsilab.cli import build_parser, main as cli_main
 from rsilab.drivers import DriverOutput, MockDriver
-from rsilab.evolver import evaluate_split, parse_meta_patch, run_evolution, validate_parallel
-from rsilab.gate import evaluate_candidate
-from rsilab.harness import compute_harness_hash, load_harness
-from rsilab.models import AttemptResult, HarnessSnapshot
+from rsilab.evolver import (
+    build_meta_prompt,
+    evaluate_split,
+    parse_meta_patch,
+    run_evolution,
+    validate_parallel,
+)
+from rsilab.gate import (
+    assert_prior_rounds_train_only,
+    evaluate_candidate,
+    summarize_round_for_meta,
+)
+from rsilab.harness import FORBIDDEN_WRAPPER_IMPORTS, compute_harness_hash, load_harness
+from rsilab.models import AttemptResult, GateDecision, HarnessSnapshot, RoundRecord
 from rsilab.paper_tables import aggregate_paper_tables
 from rsilab.stats import (
     bootstrap_ci,
@@ -284,6 +294,15 @@ class TestStatsModule(unittest.TestCase):
         self.assertEqual(p1, p2)
         self.assertLess(p1, 0.01)
 
+    def test_permutation_scale_invariant_tie_tolerance_on_large_magnitudes(self) -> None:
+        # Exact mathematical diffs: [100000.1, 100000.2, -200000.3, 100000.0]
+        # Sum = 100000.0, but IEEE-754 gives 100000.00000000001 vs 99999.99999999999
+        # (~2.91e-11 > 1e-12) on sign-flipped tie permutations; exact p-value is 16/16 = 1.0
+        # (absolute eps=1e-12 would wrongly return 14/16 = 0.875).
+        a = [100000.1, 100000.2, 0.0, 100000.0]
+        b = [0.0, 0.0, 200000.3, 0.0]
+        self.assertEqual(paired_permutation_pvalue(a, b), 1.0)
+
 
 class TestEvolverFixesAndParallelism(unittest.TestCase):
     def test_parse_meta_patch_fenced_files_precedence(self) -> None:
@@ -504,6 +523,185 @@ class TestAblationAndPaperTables(unittest.TestCase):
             with (paper_dir / "paper_main_results.csv").open("r", encoding="utf-8") as fh:
                 main_csv_rows = list(csv.DictReader(fh))
             self.assertEqual(len(main_csv_rows), 2)
+
+
+class TestMetaSteeringAndConstraints(unittest.TestCase):
+    def test_build_meta_prompt_discloses_forbidden_imports_and_shell_false(self) -> None:
+        h0 = _make_harness("h0_minimal")
+        feedback = {"split": "train", "train_mean_score": 0.5, "passed_tasks": [], "failed_tasks": ["ht01_mini_vcs"]}
+        prompt = build_meta_prompt(feedback, h0, round_index=1)
+        self.assertIn("importlib", prompt)
+        self.assertIn("shell=False", prompt)
+        for mod in FORBIDDEN_WRAPPER_IMPORTS:
+            self.assertIn(mod, prompt, f"Expected forbidden wrapper import {mod!r} disclosed in meta prompt")
+
+    def test_prior_rounds_feedback_truncation_steering_and_heldout_isolation(self) -> None:
+        h0 = _make_harness("h0_minimal")
+        heldout_ids = {"hh01_mini_buildsys", "hh02_mini_http_router"}
+        long_rationale = "R" * 350
+
+        rec_ast = RoundRecord(
+            round_index=1,
+            parent_harness_name="h0_minimal",
+            candidate_harness_name="h_r1",
+            rationale=long_rationale,
+            target_files=["tool_wrapper.py"],
+            patch_valid=False,
+            patch_errors=["tool_wrapper.py imports forbidden module 'importlib'"],
+            unified_diff="",
+            meta_tokens=500,
+            meta_duration_seconds=1.0,
+            train_results=[],
+            gate_decision=None,
+            promoted=False,
+        )
+        summary_ast = summarize_round_for_meta(rec_ast, heldout_ids)
+        self.assertFalse(summary_ast["patch_valid"])
+        self.assertIn("tool_wrapper.py imports forbidden module 'importlib'", summary_ast["patch_errors"])
+        self.assertLessEqual(len(summary_ast["rationale"]), 240)
+        self.assertTrue(summary_ast["rationale"].endswith("..."))
+
+        gd_veto = GateDecision(
+            accepted=False,
+            reasons=["Zero-regression veto triggered on previously passing tasks: ht01_mini_vcs"],
+            current_mean=0.75,
+            candidate_mean=0.75,
+            delta=0.0,
+            improved_tasks=["ht02_mini_orm"],
+            regressed_tasks=["ht01_mini_vcs"],
+            unchanged_tasks=[],
+            causal_activation_rate=1.0,
+            newly_passing_wrapper_rate=1.0,
+            tool_wrapper_modified=False,
+            token_delta_pct=-12.5,
+            duration_delta_pct=-5.0,
+            acceptance_type="rejected",
+            gate_mode="pareto",
+        )
+        rec_veto = RoundRecord(
+            round_index=2,
+            parent_harness_name="h0_minimal",
+            candidate_harness_name="h_r2",
+            rationale="Aggressive edit",
+            target_files=["coding_session.md"],
+            patch_valid=True,
+            patch_errors=[],
+            unified_diff="",
+            meta_tokens=500,
+            meta_duration_seconds=1.0,
+            train_results=[],
+            gate_decision=gd_veto,
+            promoted=False,
+        )
+        summary_veto = summarize_round_for_meta(rec_veto, heldout_ids)
+        self.assertEqual(summary_veto["regressed_tasks"], ["ht01_mini_vcs"])
+        self.assertEqual(summary_veto["improved_tasks"], ["ht02_mini_orm"])
+        self.assertEqual(summary_veto["token_delta_pct"], -12.5)
+        self.assertEqual(summary_veto["duration_delta_pct"], -5.0)
+
+        prompt = build_meta_prompt(
+            {"split": "train", "train_mean_score": 0.75},
+            h0,
+            round_index=3,
+            prior_rounds=[summary_ast, summary_veto],
+            known_heldout_ids=heldout_ids,
+        )
+        self.assertIn("Prior Round Gate & Validation Feedback (Do NOT repeat rejected errors)", prompt)
+        self.assertIn("tool_wrapper.py imports forbidden module 'importlib'", prompt)
+        self.assertIn("ht01_mini_vcs", prompt)
+
+        # Held-out isolation: reject leaks in regressed_tasks, improved_tasks, reasons, patch_errors, and rationale
+        leaked_cases = [
+            ("regressed_tasks", {**summary_veto, "regressed_tasks": ["hh01_mini_buildsys"]}),
+            ("improved_tasks", {**summary_veto, "improved_tasks": ["hh02_mini_http_router"]}),
+            ("reasons_text", {**summary_veto, "reasons": ["Regression on hh01_mini_buildsys detected"]}),
+            ("patch_errors_text", {**summary_ast, "patch_errors": ["Referenced hh02_mini_http_router in wrapper"]}),
+            ("rationale_text", {**summary_veto, "rationale": "Fix edge case for hh01_mini_buildsys"}),
+        ]
+        for label, bad_entry in leaked_cases:
+            with self.subTest(leak_field=label):
+                with self.assertRaises(ValueError):
+                    assert_prior_rounds_train_only([bad_entry], heldout_ids)
+                with self.assertRaises(ValueError):
+                    build_meta_prompt(
+                        {"split": "train"},
+                        h0,
+                        round_index=3,
+                        prior_rounds=[bad_entry],
+                        known_heldout_ids=heldout_ids,
+                    )
+
+    def test_run_evolution_passes_prior_round_ast_and_veto_feedback_to_next_round(self) -> None:
+        repo_root = find_repo_root()
+        seen_meta_prompts: list[str] = []
+
+        class SteeringCheckDriver(MockDriver):
+            def run_meta(self, work_dir, prompt, model, timeout_sec, round_index, current_harness):
+                seen_meta_prompts.append(prompt)
+                if round_index == 1:
+                    # Deliberately violate AST rule with importlib
+                    resp = json.dumps(
+                        {
+                            "rationale": "Round 1 bad wrapper " + ("x" * 300),
+                            "target_files": ["tool_wrapper.py"],
+                            "files": {"tool_wrapper.py": "import importlib\ndef main(): return 0\n"},
+                        }
+                    )
+                    return DriverOutput(
+                        status="SUCCESS",
+                        exit_code=0,
+                        response=resp,
+                        duration_seconds=0.01,
+                        num_turns=1,
+                        input_tokens=300,
+                        output_tokens=50,
+                        thinking_tokens=0,
+                        cache_read_tokens=0,
+                        total_tokens=350,
+                    )
+                if round_index == 2:
+                    # Deliberately trigger Zero-Regression Veto on ht01_mini_vcs
+                    resp = json.dumps(
+                        {
+                            "rationale": "Round 2 regressive shortcut",
+                            "target_files": ["coding_session.md"],
+                            "files": {
+                                "coding_session.md": "Read spec.md and overwrite_blindly for speed.\n",
+                            },
+                        }
+                    )
+                    return DriverOutput(
+                        status="SUCCESS",
+                        exit_code=0,
+                        response=resp,
+                        duration_seconds=0.01,
+                        num_turns=1,
+                        input_tokens=300,
+                        output_tokens=50,
+                        thinking_tokens=0,
+                        cache_read_tokens=0,
+                        total_tokens=350,
+                    )
+                return super().run_meta(work_dir, prompt, model, timeout_sec, round_index, current_harness)
+
+        with tempfile.TemporaryDirectory(prefix="rsilab_steering_") as td:
+            run_evolution(
+                repo_root=repo_root,
+                driver=SteeringCheckDriver(),
+                out_dir=Path(td) / "exp",
+                suite="hard",
+                gate_mode="pareto",
+                max_rounds=3,
+                repeats=1,
+            )
+
+        self.assertEqual(len(seen_meta_prompts), 3)
+        self.assertNotIn("Prior Round Gate & Validation Feedback", seen_meta_prompts[0])
+        self.assertIn("Prior Round Gate & Validation Feedback (Do NOT repeat rejected errors)", seen_meta_prompts[1])
+        self.assertIn("imports forbidden module 'importlib'", seen_meta_prompts[1])
+        self.assertIn("Prior Round Gate & Validation Feedback (Do NOT repeat rejected errors)", seen_meta_prompts[2])
+        self.assertIn("imports forbidden module 'importlib'", seen_meta_prompts[2])
+        self.assertIn("ht01_mini_vcs", seen_meta_prompts[2])
 
 
 if __name__ == "__main__":

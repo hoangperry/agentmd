@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
+import json
 from typing import Any
 
 from rsilab.harness import validate_harness_files
-from rsilab.models import AttemptResult, GateDecision, HarnessSnapshot
+from rsilab.models import AttemptResult, GateDecision, HarnessSnapshot, RoundRecord
 
 CANONICAL_CLUSTERS: tuple[str, ...] = (
     "spec_edge_case",
@@ -40,6 +41,68 @@ def _sanitize_excerpt(text: str, max_len: int = 240) -> str:
     if len(cleaned) > max_len:
         return cleaned[: max_len - 3] + "..."
     return cleaned
+
+
+def assert_prior_rounds_train_only(
+    prior_rounds: Iterable[dict[str, Any]],
+    known_heldout_ids: set[str],
+) -> None:
+    """Hard split-isolation guard: reject any held-out task ID leaking into prior_rounds."""
+    heldout_tokens = sorted(hid for hid in known_heldout_ids if isinstance(hid, str) and hid)
+    if not heldout_tokens:
+        return
+    for item in prior_rounds:
+        for field_name in ("regressed_tasks", "improved_tasks"):
+            vals = item.get(field_name) or []
+            for tid in vals:
+                if tid in known_heldout_ids:
+                    raise ValueError(
+                        f"Split isolation violation: held-out task_id '{tid}' leaked into prior_rounds.{field_name}"
+                    )
+        serialized = json.dumps(item, sort_keys=True)
+        for hid in heldout_tokens:
+            if hid in serialized:
+                raise ValueError(
+                    f"Split isolation violation: held-out task_id '{hid}' leaked into prior_rounds payload"
+                )
+
+
+def summarize_round_for_meta(
+    record: RoundRecord,
+    known_heldout_ids: set[str],
+) -> dict[str, Any]:
+    """Build a sanitized, strictly train-only summary of one completed round for Meta-AGY steering."""
+    gd = record.gate_decision
+    if gd is not None:
+        reasons = [_sanitize_excerpt(r, max_len=240) for r in gd.reasons]
+        acceptance_type = gd.acceptance_type
+        regressed_tasks = list(gd.regressed_tasks)
+        improved_tasks = list(gd.improved_tasks)
+        token_delta_pct = gd.token_delta_pct
+        duration_delta_pct = gd.duration_delta_pct
+    else:
+        reasons = [_sanitize_excerpt(e, max_len=240) for e in record.patch_errors]
+        acceptance_type = "rejected"
+        regressed_tasks = []
+        improved_tasks = []
+        token_delta_pct = 0.0
+        duration_delta_pct = 0.0
+
+    entry: dict[str, Any] = {
+        "round_index": record.round_index,
+        "patch_valid": record.patch_valid,
+        "patch_errors": [_sanitize_excerpt(e, max_len=240) for e in record.patch_errors],
+        "accepted": bool(record.promoted),
+        "acceptance_type": acceptance_type,
+        "reasons": reasons,
+        "regressed_tasks": regressed_tasks,
+        "improved_tasks": improved_tasks,
+        "token_delta_pct": token_delta_pct,
+        "duration_delta_pct": duration_delta_pct,
+        "rationale": _sanitize_excerpt(record.rationale, max_len=240),
+    }
+    assert_prior_rounds_train_only([entry], known_heldout_ids)
+    return entry
 
 
 def build_costliest_tasks(
