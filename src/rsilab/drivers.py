@@ -339,16 +339,24 @@ _MOCK_TASK_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "h06_log_redactor": ("edge_checklist",),
     "h07_expr_eval": (),
     "h08_cache_lru_ttl": ("regression_guard",),
-    # Hard Train (Wave 1A)
+    # Hard Train (8 tasks)
     "ht01_mini_vcs": (),
     "ht02_mini_orm": ("final_state_contract",),
     "ht03_toml_subset": ("spec_audit",),
     "ht04_glob_gitignore": ("edge_checklist", "regression_guard"),
-    # Hard Held-out (Wave 1A)
+    "ht05_wal_kvstore": ("final_state_contract",),
+    "ht06_job_queue": ("final_state_contract", "edge_checklist"),
+    "ht07_accounting_ledger": ("spec_audit",),
+    "ht08_semver_resolver": ("regression_guard",),
+    # Hard Held-out (8 tasks)
     "hh01_mini_buildsys": ("final_state_contract",),
     "hh02_mini_http_router": ("spec_audit", "edge_checklist"),
     "hh03_csv_sql_engine": ("spec_audit",),
     "hh04_markdown_ast": ("edge_checklist", "regression_guard"),
+    "hh05_patch_3way": ("final_state_contract",),
+    "hh06_template_sandbox": ("spec_audit", "edge_checklist"),
+    "hh07_calendar_tz": (),
+    "hh08_event_sourcing": ("regression_guard",),
 }
 
 

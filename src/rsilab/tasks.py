@@ -37,15 +37,23 @@ TASK_FAMILY_MAP: dict[str, str] = {
     "t08_diff_applier": "debug_refactor",
     "h07_expr_eval": "debug_refactor",
     "h08_cache_lru_ttl": "debug_refactor",
-    # Hard Suite (Wave 1A)
+    # Hard Suite (16 tasks: 4 balanced families x 2 hard_train + 2 hard_heldout)
     "ht01_mini_vcs": "cli_final_state",
-    "ht02_mini_orm": "cli_final_state",
+    "ht02_mini_orm": "debug_refactor",
     "ht03_toml_subset": "spec_edge_cases",
     "ht04_glob_gitignore": "parsing_security",
+    "ht05_wal_kvstore": "cli_final_state",
+    "ht06_job_queue": "debug_refactor",
+    "ht07_accounting_ledger": "spec_edge_cases",
+    "ht08_semver_resolver": "parsing_security",
     "hh01_mini_buildsys": "cli_final_state",
-    "hh02_mini_http_router": "parsing_security",
+    "hh02_mini_http_router": "spec_edge_cases",
     "hh03_csv_sql_engine": "debug_refactor",
     "hh04_markdown_ast": "parsing_security",
+    "hh05_patch_3way": "cli_final_state",
+    "hh06_template_sandbox": "parsing_security",
+    "hh07_calendar_tz": "spec_edge_cases",
+    "hh08_event_sourcing": "debug_refactor",
 }
 
 VALID_SUITES: frozenset[str] = frozenset({"standard", "hard", "all"})
