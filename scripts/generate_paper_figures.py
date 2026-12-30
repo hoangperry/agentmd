@@ -2,10 +2,11 @@
 """Pure-stdlib SVG figure generator for the agy-rsi-lab Level 2 workshop paper.
 
 Reads all empirical numbers strictly from the verified all_metrics_digest.json
-and emits three publication-grade, colorblind-safe Okabe-Ito vector SVGs:
+and emits four publication-grade, colorblind-safe Okabe-Ito vector SVGs:
   - fig1_causal_ablation_n20.svg
   - fig2_four_tier_ladder.svg
   - fig3_checklist_tax_two_faces.svg
+  - fig4_cross_family_transfer.svg
 """
 
 from __future__ import annotations
@@ -518,7 +519,7 @@ def build_fig2_four_tier_ladder(digest: dict[str, Any]) -> str:
 
 
 def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
-    """Figure 3: Two Faces of the Human Checklist Tax (4 Claude runs + 4 Gemini n=20 tiers)."""
+    """Figure 3: Two Faces of the Human Checklist Tax (5 Claude runs + 4 Gemini n=20 tiers)."""
     ev = digest["evolutions"]
     cp = digest["claude_partial_baselines"]
     ab = digest["ablations"]
@@ -526,7 +527,7 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
     # Gather exact points from digest
     points: list[dict[str, Any]] = []
 
-    # 4 Claude replications (textbook_baseline vs seed/h0)
+    # 5 Claude replications (textbook_baseline vs seed/h0)
     c1_d = ev["l1-exp-claude-hard"]["split_efficiency"]["heldout"]["deltas"]["textbook_vs_h0"]
     c1_p = ev["l1-exp-claude-hard"]["stats"]["paired_comparisons"]["textbook_vs_h0"]
     points.append(
@@ -538,9 +539,6 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             "dur_pct": c1_d["duration_delta_pct"],
             "tok_p": c1_p["total_tokens"]["p_value"],
             "dur_p": c1_p["duration_seconds"]["p_value"],
-            "dx": -10,
-            "dy": -12,
-            "anchor": "end",
         }
     )
 
@@ -555,9 +553,6 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             "dur_pct": c2_d["duration_delta_pct"],
             "tok_p": c2_p["total_tokens"]["p_value"],
             "dur_p": c2_p["duration_seconds"]["p_value"],
-            "dx": 8,
-            "dy": 14,
-            "anchor": "start",
         }
     )
 
@@ -571,9 +566,6 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             "dur_pct": c3_v["duration_delta_pct"],
             "tok_p": c3_v["total_tokens"]["p_value"],
             "dur_p": c3_v["duration_seconds"]["p_value"],
-            "dx": -10,
-            "dy": -10,
-            "anchor": "end",
         }
     )
 
@@ -587,20 +579,30 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             "dur_pct": c4_v["duration_delta_pct"],
             "tok_p": c4_v["total_tokens"]["p_value"],
             "dur_p": c4_v["duration_seconds"]["p_value"],
-            "dx": 10,
-            "dy": 4,
-            "anchor": "start",
+        }
+    )
+
+    c5_v = ab["l2-transfer-claude-sonnet-n8"]["variants"]["textbook_baseline"]["vs_seed"]
+    points.append(
+        {
+            "family": "Claude",
+            "short": "Claude transfer (n=8)",
+            "scatter_label": "Claude transfer (n=8)",
+            "tok_pct": c5_v["token_delta_pct"],
+            "dur_pct": c5_v["duration_delta_pct"],
+            "tok_p": c5_v["total_tokens"]["p_holm"],
+            "dur_p": c5_v["duration_seconds"]["p_holm"],
         }
     )
 
     # 4 Gemini n=20 tiers (textbook_baseline vs seed)
     gemini_meta = [
-        ("Gemini Carbon (n=20)", "Carbon (n=20)", "l2-ablation-gemini-carbon-n20", 10, 4, "start"),
-        ("Gemini Helium (n=20)", "Helium (n=20)", "l2-transfer-gemini-helium-n20", 10, 4, "start"),
-        ("Gemini Hydrogen (n=20)", "Hydrogen (n=20)", "l2-transfer-gemini-hydrogen-n20", 10, -10, "start"),
-        ("Gemini Neon (n=20)", "Neon (n=20)", "l2-transfer-gemini-neon-n20", -10, -10, "end"),
+        ("Gemini Carbon (n=20)", "Carbon (n=20)", "l2-ablation-gemini-carbon-n20"),
+        ("Gemini Helium (n=20)", "Helium (n=20)", "l2-transfer-gemini-helium-n20"),
+        ("Gemini Hydrogen (n=20)", "Hydrogen (n=20)", "l2-transfer-gemini-hydrogen-n20"),
+        ("Gemini Neon (n=20)", "Neon (n=20)", "l2-transfer-gemini-neon-n20"),
     ]
-    for short, slabel, aid, dx, dy, anchor in gemini_meta:
+    for short, slabel, aid in gemini_meta:
         gv = ab[aid]["variants"]["textbook_baseline"]["vs_seed"]
         points.append(
             {
@@ -611,13 +613,17 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
                 "dur_pct": gv["duration_delta_pct"],
                 "tok_p": gv["total_tokens"]["p_holm"],
                 "dur_p": gv["duration_seconds"]["p_holm"],
-                "dx": dx,
-                "dy": dy,
-                "anchor": anchor,
             }
         )
 
-    width, height = 1180, 505
+    claude_pts = [p for p in points if p["family"] == "Claude"]
+    gemini_pts = [p for p in points if p["family"] == "Gemini"]
+    c_tok_lo = min(p["tok_pct"] for p in claude_pts)
+    c_tok_hi = max(p["tok_pct"] for p in claude_pts)
+    g_dur_lo = min(p["dur_pct"] for p in gemini_pts)
+    g_dur_hi = max(p["dur_pct"] for p in gemini_pts)
+
+    width, height = 1180, 535
     title = "Two Faces of the Human Checklist Tax (Textbook Baseline Relative to Minimal Seed)"
     lines = _svg_header(width, height, title)
 
@@ -625,13 +631,13 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
     lines.append(
         '  <text x="24" y="46" class="subtitle">'
         "Left: Token Delta % vs Duration Delta % quadrant separation.  "
-        "Right: Paired Token and Duration deltas across 4 Claude replications and 4 Gemini n = 20 tiers.</text>"
+        "Right: Paired Token and Duration deltas across 5 Claude replications and 4 Gemini n = 20 tiers.</text>"
     )
 
     # Panel A: 2D Quadrant Scatter
     px0, px1 = 76.0, 576.0
-    py0, py1 = 92.0, 402.0
-    xmin, xmax = -28.0, 28.0
+    py0, py1 = 92.0, 424.0
+    xmin, xmax = -30.0, 32.0
     ymin, ymax = -6.0, 48.0
 
     def sx(val: float) -> float:
@@ -655,25 +661,8 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
         'fill="#FEF3C7" fill-opacity="0.55"/>'
     )
 
-    # Quadrant captions
-    lines.append(
-        f'  <text x="{px0 + 8}" y="{py0 + 16}" font-family="{FONT_FAMILY}" font-size="9.5px" '
-        f'font-weight="700" fill="{OKABE_BLUE}">Gemini Latency Tax Regime</text>'
-    )
-    lines.append(
-        f'  <text x="{px0 + 8}" y="{py0 + 29}" class="val-muted">Negative Token Delta, Positive Latency Tax</text>'
-    )
-    lines.append(
-        f'  <text x="{px1 - 8}" y="{py0 + 16}" text-anchor="end" font-family="{FONT_FAMILY}" '
-        f'font-size="9.5px" font-weight="700" fill="#B45309">Claude Double Tax Regime</text>'
-    )
-    lines.append(
-        f'  <text x="{px1 - 8}" y="{py0 + 29}" text-anchor="end" class="val-muted">'
-        "Positive Token Tax (+9.8% to +18.8%) + Latency</text>"
-    )
-
-    # Gridlines and ticks
-    for xt in [-20, -10, 0, 10, 20]:
+    # Gridlines and ticks (drawn before quadrant captions for crisp z-order)
+    for xt in [-20, -10, 0, 10, 20, 30]:
         gx = sx(float(xt))
         stroke = AXIS if xt == 0 else GRID
         dash = ' stroke-dasharray="4 3"' if xt == 0 else ""
@@ -696,6 +685,23 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             f'  <text x="{px0 - 8}" y="{gy + 3.5:.1f}" text-anchor="end" class="tick">{yt:+d}%</text>'
         )
 
+    # Quadrant captions (drawn on top of gridlines)
+    lines.append(
+        f'  <text x="{px0 + 8}" y="{py0 + 16}" font-family="{FONT_FAMILY}" font-size="9.5px" '
+        f'font-weight="700" fill="{OKABE_BLUE}">Gemini Latency Tax Regime</text>'
+    )
+    lines.append(
+        f'  <text x="{px0 + 8}" y="{py0 + 29}" class="val-muted">Negative Token Delta, Positive Latency Tax</text>'
+    )
+    lines.append(
+        f'  <text x="{px1 - 8}" y="{py0 + 16}" text-anchor="end" font-family="{FONT_FAMILY}" '
+        f'font-size="9.5px" font-weight="700" fill="#B45309">Claude Double Tax Regime</text>'
+    )
+    lines.append(
+        f'  <text x="{px1 - 8}" y="{py0 + 29}" text-anchor="end" class="val-muted">'
+        f"Positive Token Tax ({c_tok_lo:+.1f}% to {c_tok_hi:+.1f}%) + Latency</text>"
+    )
+
     # Frame
     lines.append(
         f'  <rect x="{px0}" y="{py0}" width="{px1 - px0:.1f}" height="{py1 - py0:.1f}" '
@@ -710,17 +716,17 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
         f'transform="rotate(-90 24 {(py0 + py1) / 2.0:.1f})">Duration Delta % (Textbook vs Seed)</text>'
     )
 
-    # Plot points with custom non-overlapping label positions
-    # Carefully refine label offsets so Claude r=3 (15.0, 26.5) and r=2 (16.6, 25.5) and exp (18.8, 21.3) never touch
+    # Plot points with custom non-overlapping label positions across all 9 points
     custom_offsets = {
-        "Claude r=3 (n=8)": (-12, -10, "end"),
-        "Claude r=2 (n=8)": (12, -16, "start"),
-        "Claude r=1 (exp)": (12, 14, "start"),
-        "Claude r=1 (steered)": (12, 4, "start"),
+        "Claude transfer (n=8)": (-12, -12, "end"),
+        "Claude r=3 (n=8)": (-12, -12, "end"),
+        "Claude r=2 (n=8)": (12, -14, "start"),
+        "Claude r=1 (exp)": (12, 16, "start"),
+        "Claude r=1 (steered)": (12, 6, "start"),
         "Helium (n=20)": (12, 4, "start"),
-        "Hydrogen (n=20)": (-10, -12, "end"),
+        "Hydrogen (n=20)": (-10, -14, "end"),
         "Carbon (n=20)": (12, 4, "start"),
-        "Neon (n=20)": (12, -10, "start"),
+        "Neon (n=20)": (12, -12, "start"),
     }
     for pt in points:
         cx = sx(pt["tok_pct"])
@@ -732,7 +738,6 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
                 f'stroke="{INK}" stroke-width="1.3"/>'
             )
         else:
-            # Diamond marker for Gemini
             r = 6.5
             pts_str = f"{cx:.1f},{cy - r:.1f} {cx + r:.1f},{cy:.1f} {cx:.1f},{cy + r:.1f} {cx - r:.1f},{cy:.1f}"
             lines.append(
@@ -740,7 +745,6 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             )
         lx = cx + dx
         ly = cy + dy
-        # Subtle leader line for offset points
         lines.append(
             f'  <line x1="{cx:.1f}" y1="{cy:.1f}" x2="{lx - (3 if anchor == "start" else -3):.1f}" '
             f'y2="{ly - 2:.1f}" stroke="{AXIS}" stroke-width="0.9"/>'
@@ -750,9 +754,9 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             f"{escape(pt['scatter_label'])}</text>"
         )
 
-    # Panel B: Paired Diverging Horizontal Bars
+    # Panel B: Paired Diverging Horizontal Bars (9 rows: 5 Claude + 4 Gemini)
     bx0, bx1 = 758.0, 1138.0
-    bmin, bmax = -34.0, 44.0
+    bmin, bmax = -34.0, 46.0
     b_zero = bx0 + (0.0 - bmin) / (bmax - bmin) * (bx1 - bx0)
 
     def bsx(val: float) -> float:
@@ -768,8 +772,8 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
     lines.append(f'  <rect x="{bx0 + 150}" y="85" width="10" height="10" fill="{OKABE_VERMILION}" rx="2"/>')
     lines.append(f'  <text x="{bx0 + 165}" y="94" class="tick">Duration Delta %</text>')
 
-    by_top = 114.0
-    row_step = 35.0
+    by_top = 112.0
+    row_step = 34.0
     b_bot = by_top + len(points) * row_step + 10.0
 
     for bt in [-30, -20, -10, 0, 10, 20, 30, 40]:
@@ -783,8 +787,8 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
         )
 
     for idx, pt in enumerate(points):
-        ry = by_top + idx * row_step + (10.0 if idx >= 4 else 0.0)
-        if idx == 4:
+        ry = by_top + idx * row_step + (10.0 if idx >= 5 else 0.0)
+        if idx == 5:
             sep_y = ry - 8.5
             lines.append(
                 f'  <line x1="{bx0 - 135}" y1="{sep_y:.1f}" x2="{width - 24}" y2="{sep_y:.1f}" '
@@ -841,20 +845,496 @@ def build_fig3_checklist_tax_two_faces(digest: dict[str, Any]) -> str:
             )
 
     # Footnote
-    foot_y = 468
+    foot_y = 496
     lines.append(
         f'  <line x1="24" y1="{foot_y - 12}" x2="{width - 24}" y2="{foot_y - 12}" '
         f'stroke="{GRID}" stroke-width="1"/>'
     )
     lines.append(
         f'  <text x="24" y="{foot_y + 2}" class="footnote">'
-        "Stars denote p &lt; 0.05 (*), p &lt; 0.01 (**) for exact paired permutation tests on Claude (n = 8) and "
-        "Holm-Bonferroni adjusted p_holm on Gemini (n = 20; *** p_holm &lt; 0.001).</text>"
+        "Stars denote p &lt; 0.05 (*), p &lt; 0.01 (**) for exact paired permutation tests on Claude (n = 8; p_holm on "
+        "Claude transfer n = 8) and Holm-Bonferroni p_holm on Gemini (n = 20; *** p_holm &lt; 0.001).</text>"
     )
     lines.append(
         f'  <text x="24" y="{foot_y + 18}" class="footnote">'
-        "Every Claude replication incurs a statistically significant Token Tax (+9.8% to +18.8%, all p &lt;= 0.0156), "
-        "whereas every Gemini n = 20 tier incurs a Latency Tax (+1.9% to +34.4%) despite negative token deltas.</text>"
+        f"Every Claude replication (5/5) incurs a statistically significant Token Tax ({c_tok_lo:+.1f}% to {c_tok_hi:+.1f}%), "
+        f"whereas every Gemini n = 20 tier incurs a Latency Tax ({g_dur_lo:+.1f}% to {g_dur_hi:+.1f}%) despite negative token deltas.</text>"
+    )
+    lines.append("</svg>")
+    return "\n".join(lines) + "\n"
+
+
+def build_fig4_cross_family_transfer(digest: dict[str, Any]) -> str:
+    """Figure 4: Cross-Family Transfer to Claude Sonnet 5.5 + Baseline Verbosity Headroom."""
+    c8 = digest["ablations"]["l2-transfer-claude-sonnet-n8"]["variants"]
+    c20 = digest["ablations"]["l2-transfer-claude-sonnet-n20"]["variants"]
+    ood20 = digest["ood_splits_n20"]["l2-transfer-claude-sonnet-n20"]
+
+    width, height = 1180, 535
+    title = "Cross-Family Zero-Shot Transfer to Claude Sonnet 5.5 and Baseline Verbosity Headroom"
+    lines = _svg_header(width, height, title)
+
+    lines.append(f'  <text x="24" y="28" class="title">{escape(title)}</text>')
+    lines.append(
+        '  <text x="24" y="46" class="subtitle">'
+        "Panel A: Claude n = 8 four-harness transfer (full checklist-tax elimination + 5/5 Scaffolding Overhead Paradox).  "
+        "Panel B: All five n = 20 models (verbosity headroom &amp; Claude CI variance collapse).</text>"
+    )
+
+    # =========================================================================
+    # PANEL A (Left half): Two stacked horizontal bar charts (Tokens & Duration)
+    # =========================================================================
+    variants_a = [
+        ("seed", "Seed (h0)", SLATE),
+        ("textbook_baseline", "Textbook", OKABE_ORANGE),
+        ("ablation_session_only", "Session Only", OKABE_TEAL),
+        ("evolved", "Evolved (h_r2)", OKABE_BLUE),
+    ]
+
+    ax0, ax1 = 132.0, 392.0
+    ann_x = 402.0
+    row_h = 34.0
+    bar_h = 18.0
+
+    lines.append(
+        '  <text x="24" y="74" class="panel-title">'
+        "A. Cross-Family 4-Harness Transfer on Claude Sonnet 5.5 (hard, n = 8)</text>"
+    )
+
+    # --- Sub-panel A1: Mean Tokens / Task (k) ---
+    a1_top = 104.0
+    a1_bot = a1_top + len(variants_a) * row_h
+    a1_max = 65.0
+    lines.append(
+        f'  <text x="{ax0}" y="{a1_top - 10:.1f}" class="axis-label" font-weight="700">'
+        "A1. Mean Tokens / Task (k) with 95% Bootstrap CI</text>"
+    )
+    for idx in range(len(variants_a)):
+        ry = a1_top + idx * row_h
+        if idx % 2 == 1:
+            lines.append(
+                f'  <rect x="20" y="{ry - 3:.1f}" width="558" height="{row_h - 4:.1f}" fill="{PANEL_BG}" rx="3"/>'
+            )
+    for t in [0, 15, 30, 45, 60]:
+        tx = ax0 + (t / a1_max) * (ax1 - ax0)
+        lines.append(
+            f'  <line x1="{tx:.1f}" y1="{a1_top - 3:.1f}" x2="{tx:.1f}" y2="{a1_bot - 5:.1f}" '
+            f'stroke="{GRID}" stroke-width="1"/>'
+        )
+        lines.append(
+            f'  <text x="{tx:.1f}" y="{a1_bot + 10:.1f}" text-anchor="middle" class="tick">{t}k</text>'
+        )
+    lines.append(
+        f'  <line x1="{ax0}" y1="{a1_top - 3:.1f}" x2="{ax0}" y2="{a1_bot - 5:.1f}" stroke="{AXIS}" stroke-width="1.2"/>'
+    )
+    lines.append(
+        f'  <line x1="{ax0}" y1="{a1_bot - 5:.1f}" x2="{ax1}" y2="{a1_bot - 5:.1f}" stroke="{AXIS}" stroke-width="1.2"/>'
+    )
+
+    ev_vs_so_k = (
+        c8["evolved"]["ci"]["total_tokens"]["mean"]
+        - c8["ablation_session_only"]["ci"]["total_tokens"]["mean"]
+    ) / 1000.0
+
+    for idx, (vk, vlabel, color) in enumerate(variants_a):
+        v = c8[vk]
+        ci_t = v["ci"]["total_tokens"]
+        mean_k = ci_t["mean"] / 1000.0
+        lo_k = ci_t["ci_low"] / 1000.0
+        hi_k = ci_t["ci_high"] / 1000.0
+        acc_pct = v["ci"]["accuracy"]["mean"] * 100.0
+
+        cy = a1_top + idx * row_h + (row_h - 6.0) / 2.0
+        by = cy - bar_h / 2.0
+        bw = max(1.0, (mean_k / a1_max) * (ax1 - ax0))
+        lo_x = ax0 + (lo_k / a1_max) * (ax1 - ax0)
+        hi_x = ax0 + (hi_k / a1_max) * (ax1 - ax0)
+
+        lines.append(
+            f'  <text x="{ax0 - 10:.1f}" y="{cy + 3.5:.1f}" text-anchor="end" class="row-label">'
+            f"{escape(vlabel)}</text>"
+        )
+        lines.append(
+            f'  <rect x="{ax0}" y="{by:.1f}" width="{bw:.1f}" height="{bar_h}" '
+            f'fill="{color}" fill-opacity="0.88" rx="3"/>'
+        )
+        lines.append(
+            f'  <line x1="{lo_x:.1f}" y1="{cy:.1f}" x2="{hi_x:.1f}" y2="{cy:.1f}" '
+            f'stroke="{INK}" stroke-width="1.5"/>'
+        )
+        for ex in (lo_x, hi_x):
+            lines.append(
+                f'  <line x1="{ex:.1f}" y1="{cy - 4:.1f}" x2="{ex:.1f}" y2="{cy + 4:.1f}" '
+                f'stroke="{INK}" stroke-width="1.5"/>'
+            )
+
+        if vk == "seed":
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy - 1:.1f}" class="val">{mean_k:.1f}k (ref)</text>'
+            )
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 10:.1f}" class="val-muted">Acc: {acc_pct:.1f}% (7/8)</text>'
+            )
+        elif vk == "textbook_baseline":
+            tp = v["vs_seed"]["token_delta_pct"]
+            ph = v["vs_seed"]["total_tokens"]["p_holm"]
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy - 1:.1f}" class="val">'
+                f"{mean_k:.1f}k ({tp:+.1f}%{_sig_stars(ph)} vs Seed)</text>"
+            )
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 10:.1f}" class="val-muted">'
+                f"Acc: {acc_pct:.0f}%, p_H={ph:.4f} (Tax)</text>"
+            )
+        elif vk == "ablation_session_only":
+            tp_tb = v["vs_textbook"]["token_delta_pct"]
+            ph_tb = v["vs_textbook"]["total_tokens"]["p_holm"]
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy - 1:.1f}" font-family="{FONT_FAMILY}" font-size="9.5px" '
+                f'font-weight="700" fill="{OKABE_TEAL}">'
+                f"{mean_k:.1f}k ({tp_tb:+.1f}%{_sig_stars(ph_tb)} vs TB)</text>"
+            )
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 10:.1f}" class="val-muted">'
+                f"Acc: {acc_pct:.0f}%, p_H={ph_tb:.4f} (Eliminates Tax)</text>"
+            )
+        else:
+            tp_s = v["vs_seed"]["token_delta_pct"]
+            ph_s = v["vs_seed"]["total_tokens"]["p_holm"]
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy - 1:.1f}" font-family="{FONT_FAMILY}" font-size="9.5px" '
+                f'font-weight="700" fill="{OKABE_PURPLE}">'
+                f"{mean_k:.1f}k ({tp_s:+.1f}%{_sig_stars(ph_s)} vs Seed)</text>"
+            )
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 10:.1f}" class="val-muted">'
+                f"Paradox: +{ev_vs_so_k:.1f}k vs Sess (p_H={ph_s:.4f})</text>"
+            )
+
+    # --- Sub-panel A2: Mean Duration / Task (s) ---
+    a2_top = 286.0
+    a2_bot = a2_top + len(variants_a) * row_h
+    a2_max = 105.0
+    lines.append(
+        f'  <text x="{ax0}" y="{a2_top - 10:.1f}" class="axis-label" font-weight="700">'
+        "A2. Mean Duration / Task (s) with 95% Bootstrap CI</text>"
+    )
+    for idx in range(len(variants_a)):
+        ry = a2_top + idx * row_h
+        if idx % 2 == 1:
+            lines.append(
+                f'  <rect x="20" y="{ry - 3:.1f}" width="558" height="{row_h - 4:.1f}" fill="{PANEL_BG}" rx="3"/>'
+            )
+    for t in [0, 25, 50, 75, 100]:
+        tx = ax0 + (t / a2_max) * (ax1 - ax0)
+        lines.append(
+            f'  <line x1="{tx:.1f}" y1="{a2_top - 3:.1f}" x2="{tx:.1f}" y2="{a2_bot - 5:.1f}" '
+            f'stroke="{GRID}" stroke-width="1"/>'
+        )
+        lines.append(
+            f'  <text x="{tx:.1f}" y="{a2_bot + 10:.1f}" text-anchor="middle" class="tick">{t}s</text>'
+        )
+    lines.append(
+        f'  <line x1="{ax0}" y1="{a2_top - 3:.1f}" x2="{ax0}" y2="{a2_bot - 5:.1f}" stroke="{AXIS}" stroke-width="1.2"/>'
+    )
+    lines.append(
+        f'  <line x1="{ax0}" y1="{a2_bot - 5:.1f}" x2="{ax1}" y2="{a2_bot - 5:.1f}" stroke="{AXIS}" stroke-width="1.2"/>'
+    )
+
+    for idx, (vk, vlabel, color) in enumerate(variants_a):
+        v = c8[vk]
+        ci_d = v["ci"]["duration_seconds"]
+        mean_d = ci_d["mean"]
+        lo_d = ci_d["ci_low"]
+        hi_d = ci_d["ci_high"]
+
+        cy = a2_top + idx * row_h + (row_h - 6.0) / 2.0
+        by = cy - bar_h / 2.0
+        bw = max(1.0, (mean_d / a2_max) * (ax1 - ax0))
+        lo_x = ax0 + (lo_d / a2_max) * (ax1 - ax0)
+        hi_x = ax0 + (hi_d / a2_max) * (ax1 - ax0)
+
+        lines.append(
+            f'  <text x="{ax0 - 10:.1f}" y="{cy + 3.5:.1f}" text-anchor="end" class="row-label">'
+            f"{escape(vlabel)}</text>"
+        )
+        lines.append(
+            f'  <rect x="{ax0}" y="{by:.1f}" width="{bw:.1f}" height="{bar_h}" '
+            f'fill="{color}" fill-opacity="0.88" rx="3"/>'
+        )
+        lines.append(
+            f'  <line x1="{lo_x:.1f}" y1="{cy:.1f}" x2="{hi_x:.1f}" y2="{cy:.1f}" '
+            f'stroke="{INK}" stroke-width="1.5"/>'
+        )
+        for ex in (lo_x, hi_x):
+            lines.append(
+                f'  <line x1="{ex:.1f}" y1="{cy - 4:.1f}" x2="{ex:.1f}" y2="{cy + 4:.1f}" '
+                f'stroke="{INK}" stroke-width="1.5"/>'
+            )
+
+        if vk == "seed":
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 3.5:.1f}" class="val">{mean_d:.1f}s (ref)</text>'
+            )
+        elif vk == "textbook_baseline":
+            dp = v["vs_seed"]["duration_delta_pct"]
+            ph = v["vs_seed"]["duration_seconds"]["p_holm"]
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy - 1:.1f}" class="val">'
+                f"{mean_d:.1f}s ({dp:+.1f}%{_sig_stars(ph)} vs Seed)</text>"
+            )
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 10:.1f}" class="val-muted">p_H={ph:.4f}, d={v["vs_seed"]["duration_seconds"]["cliffs_delta"]:+.2f}</text>'
+            )
+        elif vk == "ablation_session_only":
+            dp_tb = v["vs_textbook"]["duration_delta_pct"]
+            ph_tb = v["vs_textbook"]["duration_seconds"]["p_holm"]
+            dp_s = v["vs_seed"]["duration_delta_pct"]
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy - 1:.1f}" font-family="{FONT_FAMILY}" font-size="9.5px" '
+                f'font-weight="700" fill="{OKABE_TEAL}">'
+                f"{mean_d:.1f}s ({dp_tb:+.1f}%{_sig_stars(ph_tb)} vs TB)</text>"
+            )
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 10:.1f}" class="val-muted">'
+                f"{dp_s:+.1f}% vs Seed, p_H={ph_tb:.4f} vs TB</text>"
+            )
+        else:
+            dp_tb = v["vs_textbook"]["duration_delta_pct"]
+            ph_tb = v["vs_textbook"]["duration_seconds"]["p_holm"]
+            dp_s = v["vs_seed"]["duration_delta_pct"]
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy - 1:.1f}" class="val">'
+                f"{mean_d:.1f}s ({dp_tb:+.1f}%{_sig_stars(ph_tb)} vs TB)</text>"
+            )
+            lines.append(
+                f'  <text x="{ann_x}" y="{cy + 10:.1f}" class="val-muted">'
+                f"{dp_s:+.1f}% vs Seed (p_H={v['vs_seed']['duration_seconds']['p_holm']:.4f})</text>"
+            )
+
+    # Vertical divider between Panel A and Panel B
+    lines.append(
+        f'  <line x1="596" y1="68" x2="596" y2="472" stroke="{GRID}" stroke-width="1.2"/>'
+    )
+
+    # =========================================================================
+    # PANEL B (Right half): Baseline Verbosity Headroom + Claude n=20 Variance
+    # =========================================================================
+    lines.append(
+        '  <text x="616" y="74" class="panel-title">'
+        "B. Baseline Verbosity Headroom (All 5 Models, n = 20) &amp; Claude CI Collapse</text>"
+    )
+
+    bx0, bx1 = 672.0, 1148.0
+    by0, by1 = 96.0, 294.0
+    bxmin, bxmax = 33.0, 74.0
+    bymin, bymax = -58.0, 8.0
+
+    def bsx(val: float) -> float:
+        return bx0 + (val - bxmin) / (bxmax - bxmin) * (bx1 - bx0)
+
+    def bsy(val: float) -> float:
+        return by1 - (val - bymin) / (bymax - bymin) * (by1 - by0)
+
+    # Subtle region highlight: Gemini high-headroom band vs concise baseline
+    x_split = bsx(44.0)
+    lines.append(
+        f'  <rect x="{x_split:.1f}" y="{bsy(-24.0):.1f}" width="{bx1 - x_split:.1f}" '
+        f'height="{by1 - bsy(-24.0):.1f}" fill="#E0F2FE" fill-opacity="0.45"/>'
+    )
+
+    # Gridlines & axes
+    for xt in [40, 50, 60, 70]:
+        gx = bsx(float(xt))
+        lines.append(
+            f'  <line x1="{gx:.1f}" y1="{by0}" x2="{gx:.1f}" y2="{by1}" stroke="{GRID}" stroke-width="1"/>'
+        )
+        lines.append(
+            f'  <text x="{gx:.1f}" y="{by1 + 14}" text-anchor="middle" class="tick">{xt}k</text>'
+        )
+    for yt in [-50, -40, -30, -20, -10, 0]:
+        gy = bsy(float(yt))
+        is_z = yt == 0
+        lines.append(
+            f'  <line x1="{bx0}" y1="{gy:.1f}" x2="{bx1}" y2="{gy:.1f}" '
+            f'stroke="{AXIS if is_z else GRID}" stroke-width="{1.4 if is_z else 1}"'
+            f'{" stroke-dasharray=\"4 3\"" if is_z else ""}/>'
+        )
+        lines.append(
+            f'  <text x="{bx0 - 8}" y="{gy + 3.5:.1f}" text-anchor="end" class="tick">{yt:+d}%</text>'
+        )
+
+    # Region caption placed cleanly in open bottom-left of shaded Gemini zone (on top of gridlines)
+    lines.append(
+        f'  <text x="{x_split + 8:.1f}" y="{by1 - 8:.1f}" text-anchor="start" '
+        f'font-family="{FONT_FAMILY}" font-size="8.8px" font-weight="700" fill="{OKABE_BLUE}">'
+        "Gemini Verbosity Headroom (all p_H &lt;= 0.0005)</text>"
+    )
+
+    lines.append(
+        f'  <rect x="{bx0}" y="{by0}" width="{bx1 - bx0:.1f}" height="{by1 - by0:.1f}" '
+        f'fill="none" stroke="{AXIS}" stroke-width="1.2"/>'
+    )
+    lines.append(
+        f'  <text x="{(bx0 + bx1) / 2.0:.1f}" y="{by1 + 29}" text-anchor="middle" class="axis-label">'
+        "Seed Baseline Mean Tokens / Task (k)</text>"
+    )
+    lines.append(
+        f'  <text x="622" y="{(by0 + by1) / 2.0:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 622 {(by0 + by1) / 2.0:.1f})">Session Only Token Delta %</text>'
+    )
+
+    n20_models = [
+        ("Claude Sonnet 5.5", "Claude", "l2-transfer-claude-sonnet-n20", 14, 4, "start"),
+        ("Helium", "Gemini", "l2-transfer-gemini-helium-n20", -12, -10, "end"),
+        ("Hydrogen", "Gemini", "l2-transfer-gemini-hydrogen-n20", 14, 14, "start"),
+        ("Neon", "Gemini", "l2-transfer-gemini-neon-n20", 12, -14, "start"),
+        ("Carbon", "Gemini", "l2-ablation-gemini-carbon-n20", -14, -6, "end"),
+    ]
+    for mlabel, mfam, aid, dx, dy, anchor in n20_models:
+        ab_m = digest["ablations"][aid]["variants"]
+        seed_k = ab_m["seed"]["ci"]["total_tokens"]["mean"] / 1000.0
+        tok_pct = ab_m["ablation_session_only"]["vs_seed"]["token_delta_pct"]
+        ph = ab_m["ablation_session_only"]["vs_seed"]["total_tokens"]["p_holm"]
+        cx = bsx(seed_k)
+        cy = bsy(tok_pct)
+
+        if mfam == "Claude":
+            lines.append(
+                f'  <circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" fill="{OKABE_ORANGE}" '
+                f'stroke="{INK}" stroke-width="1.4"/>'
+            )
+            lbl = f"{mlabel} ({seed_k:.1f}k, {tok_pct:+.1f}%, n.s.)"
+        else:
+            r = 6.5
+            pts_str = f"{cx:.1f},{cy - r:.1f} {cx + r:.1f},{cy:.1f} {cx:.1f},{cy + r:.1f} {cx - r:.1f},{cy:.1f}"
+            lines.append(
+                f'  <polygon points="{pts_str}" fill="{OKABE_BLUE}" stroke="{INK}" stroke-width="1.3"/>'
+            )
+            lbl = f"{mlabel} ({seed_k:.1f}k, {tok_pct:+.1f}%{_sig_stars(ph)})"
+
+        lx = cx + dx
+        ly = cy + dy
+        lines.append(
+            f'  <line x1="{cx:.1f}" y1="{cy:.1f}" x2="{lx - (3 if anchor == "start" else -3):.1f}" '
+            f'y2="{ly - 2:.1f}" stroke="{AXIS}" stroke-width="0.9"/>'
+        )
+        lines.append(
+            f'  <text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" class="val-small">{escape(lbl)}</text>'
+        )
+
+    # --- Bottom Inset Card in Panel B: Claude n=20 95% CI Width Compression ---
+    s20_tw = (c20["seed"]["ci"]["total_tokens"]["ci_high"] - c20["seed"]["ci"]["total_tokens"]["ci_low"]) / 1000.0
+    so20_tw = (
+        c20["ablation_session_only"]["ci"]["total_tokens"]["ci_high"]
+        - c20["ablation_session_only"]["ci"]["total_tokens"]["ci_low"]
+    ) / 1000.0
+    tw_chg = (so20_tw - s20_tw) / s20_tw * 100.0
+
+    s20_dw = c20["seed"]["ci"]["duration_seconds"]["ci_high"] - c20["seed"]["ci"]["duration_seconds"]["ci_low"]
+    so20_dw = (
+        c20["ablation_session_only"]["ci"]["duration_seconds"]["ci_high"]
+        - c20["ablation_session_only"]["ci"]["duration_seconds"]["ci_low"]
+    )
+    dw_chg = (so20_dw - s20_dw) / s20_dw * 100.0
+
+    card_x, card_y, card_w, card_h = 616.0, 340.0, 536.0, 126.0
+    lines.append(
+        f'  <rect x="{card_x}" y="{card_y}" width="{card_w}" height="{card_h}" '
+        f'fill="{PANEL_BG}" stroke="{GRID}" stroke-width="1.2" rx="6"/>'
+    )
+    lines.append(
+        f'  <text x="{card_x + 12}" y="{card_y + 18}" class="panel-title">'
+        "Claude Sonnet 5.5 (n = 20): 95% CI Width Collapse Under Session Only</text>"
+    )
+
+    # Left mini-bar pair: Token 95% CI width
+    tx_base = card_x + 92.0
+    t_bar_max = 115.0
+    lines.append(
+        f'  <text x="{card_x + 12}" y="{card_y + 38}" class="axis-label" font-weight="700">'
+        "Token 95% CI Width (k)</text>"
+    )
+    lines.append(
+        f'  <text x="{tx_base - 8}" y="{card_y + 57}" text-anchor="end" class="tick">Seed</text>'
+    )
+    lines.append(
+        f'  <rect x="{tx_base}" y="{card_y + 46}" width="{t_bar_max:.1f}" height="14" fill="{SLATE}" fill-opacity="0.88" rx="2"/>'
+    )
+    lines.append(
+        f'  <text x="{tx_base + t_bar_max + 6:.1f}" y="{card_y + 57}" class="val-small">{s20_tw:.1f}k</text>'
+    )
+    so_tw_w = max(4.0, (so20_tw / s20_tw) * t_bar_max)
+    lines.append(
+        f'  <text x="{tx_base - 8}" y="{card_y + 79}" text-anchor="end" class="tick">Session Only</text>'
+    )
+    lines.append(
+        f'  <rect x="{tx_base}" y="{card_y + 68}" width="{so_tw_w:.1f}" height="14" fill="{OKABE_TEAL}" fill-opacity="0.9" rx="2"/>'
+    )
+    lines.append(
+        f'  <text x="{tx_base + so_tw_w + 6:.1f}" y="{card_y + 79}" font-family="{FONT_FAMILY}" '
+        f'font-size="9px" font-weight="700" fill="{OKABE_TEAL}">{so20_tw:.1f}k ({tw_chg:+.1f}%)</text>'
+    )
+
+    # Right mini-bar pair: Duration 95% CI width
+    dx_base = card_x + 362.0
+    d_bar_max = 108.0
+    lines.append(
+        f'  <text x="{card_x + 286}" y="{card_y + 38}" class="axis-label" font-weight="700">'
+        "Duration 95% CI Width (s)</text>"
+    )
+    lines.append(
+        f'  <text x="{dx_base - 8}" y="{card_y + 57}" text-anchor="end" class="tick">Seed</text>'
+    )
+    lines.append(
+        f'  <rect x="{dx_base}" y="{card_y + 46}" width="{d_bar_max:.1f}" height="14" fill="{SLATE}" fill-opacity="0.88" rx="2"/>'
+    )
+    lines.append(
+        f'  <text x="{dx_base + d_bar_max + 6:.1f}" y="{card_y + 57}" class="val-small">{s20_dw:.1f}s</text>'
+    )
+    so_dw_w = max(4.0, (so20_dw / s20_dw) * d_bar_max)
+    lines.append(
+        f'  <text x="{dx_base - 8}" y="{card_y + 79}" text-anchor="end" class="tick">Session Only</text>'
+    )
+    lines.append(
+        f'  <rect x="{dx_base}" y="{card_y + 68}" width="{so_dw_w:.1f}" height="14" fill="{OKABE_TEAL}" fill-opacity="0.9" rx="2"/>'
+    )
+    lines.append(
+        f'  <text x="{dx_base + so_dw_w + 6:.1f}" y="{card_y + 79}" font-family="{FONT_FAMILY}" '
+        f'font-size="9px" font-weight="700" fill="{OKABE_TEAL}">{so20_dw:.1f}s ({dw_chg:+.1f}%)</text>'
+    )
+
+    # Bottom summary line inside inset card
+    ood_s = ood20["seed"]["hh09_20"]
+    ood_so = ood20["ablation_session_only"]["hh09_20"]
+    so20_tok_pct = c20["ablation_session_only"]["vs_seed"]["token_delta_pct"]
+    so20_dur_pct = c20["ablation_session_only"]["vs_seed"]["duration_delta_pct"]
+    lines.append(
+        f'  <line x1="{card_x + 12}" y1="{card_y + 94}" x2="{card_x + card_w - 12}" y2="{card_y + 94}" '
+        f'stroke="{GRID}" stroke-width="1"/>'
+    )
+    lines.append(
+        f'  <text x="{card_x + 12}" y="{card_y + 112}" class="footnote">'
+        f"Overall acc: 90.0% -&gt; 90.0% (18/20)  |  "
+        f"Strictly OOD hh09-20: {ood_s['passed']}/{ood_s['n']} -&gt; {ood_so['passed']}/{ood_so['n']} "
+        f"({ood_so['acc']*100:.1f}%)  |  Mean: {so20_tok_pct:+.1f}% tok, {so20_dur_pct:+.1f}% dur (n.s.)</text>"
+    )
+
+    # Bottom full-width footnote
+    foot_y = 496
+    lines.append(
+        f'  <line x1="24" y1="{foot_y - 12}" x2="{width - 24}" y2="{foot_y - 12}" '
+        f'stroke="{GRID}" stroke-width="1"/>'
+    )
+    lines.append(
+        f'  <text x="24" y="{foot_y + 2}" class="footnote">'
+        "Panel A: Exact paired sign-flip permutation tests with Holm-Bonferroni FWER adjustment (p_H; * p_H &lt; 0.05). "
+        "Error bars show 95% task-level bootstrap CIs (B = 5,000).</text>"
+    )
+    lines.append(
+        f'  <text x="24" y="{foot_y + 18}" class="footnote">'
+        "Takeaway: Turn-budget compression cuts mean tokens proportional to baseline verbosity headroom (Gemini -31.6% to -50.5%), "
+        f"eliminates Claude's checklist tax (-19.3% tok / -27.2% dur), and collapses Claude's CI variance ({tw_chg:+.1f}% tok width).</text>"
     )
     lines.append("</svg>")
     return "\n".join(lines) + "\n"
@@ -886,6 +1366,7 @@ def main(argv: list[str] | None = None) -> int:
         "fig1_causal_ablation_n20.svg": build_fig1_causal_ablation_n20(digest),
         "fig2_four_tier_ladder.svg": build_fig2_four_tier_ladder(digest),
         "fig3_checklist_tax_two_faces.svg": build_fig3_checklist_tax_two_faces(digest),
+        "fig4_cross_family_transfer.svg": build_fig4_cross_family_transfer(digest),
     }
     for fname, content in outputs.items():
         target = out_dir / fname

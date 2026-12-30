@@ -2,12 +2,13 @@
 """Pure-stdlib LaTeX booktabs table generator for the agy-rsi-lab Level 2 workshop paper.
 
 Reads all empirical numbers strictly from the verified all_metrics_digest.json
-and emits five properly escaped standalone booktabs .tex table bodies:
+and emits six properly escaped standalone booktabs .tex table bodies:
   - table1_evolution_steering.tex
   - table2_checklist_tax.tex
   - table3_causal_ablation_n20.tex
   - table4_four_tier_ladder.tex
   - table5_r3_replication.tex
+  - table6_cross_family_claude.tex
 """
 
 from __future__ import annotations
@@ -48,10 +49,10 @@ def fmt_p(p: float | None) -> str:
     return f"{p:.4f}"
 
 
-def fmt_d(d: float | None) -> str:
+def fmt_d(d: float | None, *, decimals: int = 2) -> str:
     if d is None:
         return "---"
-    return f"{d:+.2f}"
+    return f"{d:+.{decimals}f}"
 
 
 def fmt_k(tokens: float) -> str:
@@ -75,16 +76,41 @@ def build_table1_evolution_steering(digest: dict[str, Any]) -> str:
     v01_tok_vs_tb = (v01_hf_tok - v01_tb_tok) / v01_tb_tok * 100.0
     v01_dur_vs_tb = (v01_hf_dur - v01_tb_dur) / v01_tb_dur * 100.0
 
-    # Compute exact SteerGen A/B tallies from the 4 hard runs
+    v01_n = v01["h_final"]["n"]
+    v01_passed = v01["h_final"]["passed"]
+    v01_acc_pct = v01_passed / v01_n * 100.0
+    v01_hf_mtok = v01["h_final"]["mean_tokens"]
+    v01_h0_mtok = v01["h0"]["mean_tokens"]
+    v01_tb_mtok = v01["textbook_baseline"]["mean_tokens"]
+    v01_hf_mdur = v01["h_final"]["mean_duration"]
+    v01_h0_mdur = v01["h0"]["mean_duration"]
+    v01_tb_mdur = v01["textbook_baseline"]["mean_duration"]
+
+    # Compute exact SteerGen A/B tallies dynamically from the 4 hard runs
     unsteered_ids = ("l1-exp-gemini-hard", "l1-exp-claude-hard")
     steered_ids = ("l1-steered-claude-hard", "l1-steered-gemini-hard")
     unsteered_valid = sum(sum(1 for r in evs[eid]["rounds"] if r["patch_valid"]) for eid in unsteered_ids)
     unsteered_total = sum(len(evs[eid]["rounds"]) for eid in unsteered_ids)
+    unsteered_importlib = sum(
+        sum(
+            1
+            for r in evs[eid]["rounds"]
+            if not r["patch_valid"]
+            and any("importlib" in str(err) for err in r.get("patch_errors", []))
+        )
+        for eid in unsteered_ids
+    )
     unsteered_promo = sum(sum(1 for r in evs[eid]["rounds"] if r["promoted"]) for eid in unsteered_ids)
     steered_valid = sum(sum(1 for r in evs[eid]["rounds"] if r["patch_valid"]) for eid in steered_ids)
     steered_total = sum(len(evs[eid]["rounds"]) for eid in steered_ids)
+    steered_invalid = steered_total - steered_valid
     steered_gem_promo = sum(1 for r in evs["l1-steered-gemini-hard"]["rounds"] if r["promoted"])
     steered_gem_total = len(evs["l1-steered-gemini-hard"]["rounds"])
+
+    gem_steered_ho = evs["l1-steered-gemini-hard"]["split_efficiency"]["heldout"]["deltas"]["h_final_vs_h0"]
+    gem_ho_acc_pp = gem_steered_ho["accuracy_delta_pp"]
+    gem_ho_tok_pct = gem_steered_ho["token_delta_pct"]
+    gem_ho_dur_pct = gem_steered_ho["duration_delta_pct"]
 
     rows_meta = [
         ("live-2026-12-29", "standard", "Gemini Carbon", "Accuracy / v0.1"),
@@ -125,19 +151,26 @@ def build_table1_evolution_steering(digest: dict[str, Any]) -> str:
             r"\midrule",
             (
                 r"\multicolumn{10}{l}{\footnotesize \textbf{1-Variable SteerGen A/B (Hard Suite):} "
-                f"AST-valid proposals rose from {unsteered_valid}/{unsteered_total} (unsteered; 5/6 failed via forbidden "
+                f"AST-valid proposals rose from {unsteered_valid}/{unsteered_total} "
+                f"(unsteered; {unsteered_importlib}/{unsteered_total} failed via forbidden "
                 r"\texttt{importlib}) to "
-                f"{steered_valid}/{steered_total} (steered; the 1 miss was a headless "
+                f"{steered_valid}/{steered_total} (steered; the {steered_invalid} miss was a headless "
                 r"\texttt{--mode plan} Bash denial in Round 3). "
                 f"Promotions rose from {unsteered_promo}/{unsteered_total} to {steered_gem_promo}/{steered_gem_total} "
-                r"on Gemini, yielding $h_{\mathrm{r2}}$ (+25.0pp held-out accuracy, -33.4\% tokens, -30.6\% duration vs $h_{0}$).} \\"
+                r"on Gemini, yielding $h_{\mathrm{r2}}$ "
+                f"({fmt_pp(gem_ho_acc_pp)} held-out accuracy, {fmt_pct(gem_ho_tok_pct, signed=True)} tokens, "
+                f"{fmt_pct(gem_ho_dur_pct, signed=True)} duration vs $h_{{0}}$).}} \\\\"
             ),
             (
-                r"\multicolumn{10}{l}{\footnotesize \textbf{v0.1 Real Held-Out Efficiency (\texttt{live-2026-12-29}, $n=8$):} "
-                r"All three harnesses tied at 100.0\% accuracy (8/8), but $h_{\mathrm{r1}}$ cut held-out cost by "
+                r"\multicolumn{10}{l}{\footnotesize \textbf{v0.1 Real Held-Out Efficiency (\texttt{live-2026-12-29}, "
+                f"$n={v01_n}$):}} "
+                f"All three harnesses tied at {v01_acc_pct:.1f}\\% accuracy ({v01_passed}/{v01_n}), "
+                r"but $h_{\mathrm{r1}}$ cut held-out cost by "
                 f"{v01_tok_vs_h0:+.1f}\\% tokens / {v01_dur_vs_h0:+.1f}\\% duration vs $h_{{0}}$ and "
                 f"{v01_tok_vs_tb:+.1f}\\% tokens / {v01_dur_vs_tb:+.1f}\\% duration vs "
-                r"\texttt{textbook\_baseline} (35.0k vs 57.8k/60.5k tok/task; 110.9s vs 132.0s/171.1s).} \\"
+                r"\texttt{textbook\_baseline} "
+                f"({fmt_k(v01_hf_mtok)} vs {fmt_k(v01_h0_mtok)}/{fmt_k(v01_tb_mtok)} tok/task; "
+                f"{v01_hf_mdur:.1f}s vs {v01_h0_mdur:.1f}s/{v01_tb_mdur:.1f}s).}} \\\\"
             ),
             r"\bottomrule",
             r"\end{tabular}}",
@@ -147,7 +180,7 @@ def build_table1_evolution_steering(digest: dict[str, Any]) -> str:
 
 
 def build_table2_checklist_tax(digest: dict[str, Any]) -> str:
-    """Table 2: Two Faces of the Human Checklist Tax across Claude (4) and Gemini (3 n=8 + 4 n=20)."""
+    """Table 2: Two Faces of the Human Checklist Tax across Claude (5) and Gemini (3 n=8 + 4 n=20)."""
     evs = digest["evolutions"]
     cp = digest["claude_partial_baselines"]
     abs_d = digest["ablations"]
@@ -158,29 +191,37 @@ def build_table2_checklist_tax(digest: dict[str, Any]) -> str:
         r"\toprule",
         r"Model / Run & Suite ($n, r$) & Acc $\Delta$ & Token $\Delta$ & Tok $p$ / $p_{\mathrm{H}}$ ($\delta$) & Dur $\Delta$ & Dur $p$ / $p_{\mathrm{H}}$ ($\delta$) \\",
         r"\midrule",
-        r"\multicolumn{7}{l}{\textit{Panel A: Claude Sonnet 5.5 Replications (Token Tax Regime: all 4 positive and significant)}} \\",
+        r"\multicolumn{7}{l}{\textit{Panel A: Claude Sonnet 5.5 Replications (Token Tax Regime: all 5 positive and significant)}} \\",
     ]
 
-    # 4 Claude runs
+    # 4 prior Claude runs (exact paired permutation p) + 5th independent Claude transfer replication (p_holm, Cliff's d)
     c1_d = evs["l1-exp-claude-hard"]["split_efficiency"]["heldout"]["deltas"]["textbook_vs_h0"]
     c1_p = evs["l1-exp-claude-hard"]["stats"]["paired_comparisons"]["textbook_vs_h0"]
     c2_d = evs["l1-steered-claude-hard"]["split_efficiency"]["heldout"]["deltas"]["textbook_vs_h0"]
     c2_p = evs["l1-steered-claude-hard"]["stats"]["paired_comparisons"]["textbook_vs_h0"]
     c3_v = cp["claude_r3_partial"]["variants"]["textbook_baseline"]["vs_seed"]
     c4_v = cp["claude_r2_partial"]["variants"]["textbook_baseline"]["vs_seed"]
+    c5_v = abs_d["l2-transfer-claude-sonnet-n8"]["variants"]["textbook_baseline"]["vs_seed"]
 
     claude_rows = [
-        ("Claude (l1-exp-claude-hard)", "hard (8, 1)", c1_d["accuracy_delta_pp"], c1_d["token_delta_pct"], c1_p["total_tokens"]["p_value"], c1_d["duration_delta_pct"], c1_p["duration_seconds"]["p_value"]),
-        ("Claude (l1-steered-claude-hard)", "hard (8, 1)", c2_d["accuracy_delta_pp"], c2_d["token_delta_pct"], c2_p["total_tokens"]["p_value"], c2_d["duration_delta_pct"], c2_p["duration_seconds"]["p_value"]),
-        ("Claude clean baseline ($r=3$)", "hard (8, 3)", c3_v["accuracy_delta_pp"], c3_v["token_delta_pct"], c3_v["total_tokens"]["p_value"], c3_v["duration_delta_pct"], c3_v["duration_seconds"]["p_value"]),
-        ("Claude clean baseline ($r=2$)", "hard (8, 2)", c4_v["accuracy_delta_pp"], c4_v["token_delta_pct"], c4_v["total_tokens"]["p_value"], c4_v["duration_delta_pct"], c4_v["duration_seconds"]["p_value"]),
+        ("Claude (l1-exp-claude-hard)", "hard (8, 1)", c1_d["accuracy_delta_pp"], c1_d["token_delta_pct"], c1_p["total_tokens"]["p_value"], None, None, c1_d["duration_delta_pct"], c1_p["duration_seconds"]["p_value"], None, None),
+        ("Claude (l1-steered-claude-hard)", "hard (8, 1)", c2_d["accuracy_delta_pp"], c2_d["token_delta_pct"], c2_p["total_tokens"]["p_value"], None, None, c2_d["duration_delta_pct"], c2_p["duration_seconds"]["p_value"], None, None),
+        ("Claude clean baseline ($r=3$)", "hard (8, 3)", c3_v["accuracy_delta_pp"], c3_v["token_delta_pct"], c3_v["total_tokens"]["p_value"], None, None, c3_v["duration_delta_pct"], c3_v["duration_seconds"]["p_value"], None, None),
+        ("Claude clean baseline ($r=2$)", "hard (8, 2)", c4_v["accuracy_delta_pp"], c4_v["token_delta_pct"], c4_v["total_tokens"]["p_value"], None, None, c4_v["duration_delta_pct"], c4_v["duration_seconds"]["p_value"], None, None),
+        ("Claude (l2-transfer-claude-sonnet-n8)", "hard (8, 1)", c5_v["accuracy_delta_pp"], c5_v["token_delta_pct"], c5_v["total_tokens"]["p_value"], c5_v["total_tokens"]["p_holm"], c5_v["total_tokens"]["cliffs_delta"], c5_v["duration_delta_pct"], c5_v["duration_seconds"]["p_value"], c5_v["duration_seconds"]["p_holm"], c5_v["duration_seconds"]["cliffs_delta"]),
     ]
-    for label, suite_str, acc_pp, tok_pct, tok_p, dur_pct, dur_p in claude_rows:
+    for label, suite_str, acc_pp, tok_pct, tok_p, tok_ph, tok_d, dur_pct, dur_p, dur_ph, dur_d in claude_rows:
         lbl_tex = label if "$" in label else tex_esc(label)
+        if tok_ph is not None:
+            tok_stat = f"$p={tok_p:.4f}$ / $p_{{\\mathrm{{H}}}}={tok_ph:.4f}$ ({fmt_d(tok_d)})"
+            dur_stat = f"$p={dur_p:.4f}$ / $p_{{\\mathrm{{H}}}}={dur_ph:.4f}$ ({fmt_d(dur_d)})"
+        else:
+            tok_stat = f"$p={tok_p:.4f}$"
+            dur_stat = f"$p={dur_p:.4f}$"
         lines.append(
             f"{lbl_tex} & {suite_str} & {fmt_pp(acc_pp)} & "
-            f"\\textbf{{{fmt_pct(tok_pct, signed=True)}}} & $p={tok_p:.4f}$ & "
-            f"{fmt_pct(dur_pct, signed=True)} & $p={dur_p:.4f}$ \\\\"
+            f"\\textbf{{{fmt_pct(tok_pct, signed=True)}}} & {tok_stat} & "
+            f"{fmt_pct(dur_pct, signed=True)} & {dur_stat} \\\\"
         )
 
     lines.extend(
@@ -333,15 +374,38 @@ def build_table3_causal_ablation_n20(digest: dict[str, Any]) -> str:
             f"{fmt_k(h2['mean_tokens'])} & {h2['mean_duration']:.1f}s \\\\"
         )
 
+    # Dynamic footnote values from digest (zero hardcoded literals)
+    so_vs = ab["variants"]["ablation_session_only"]["vs_seed"]
+    so_vt = ab["variants"]["ablation_session_only"]["vs_textbook"]
+    ev_vs = ab["variants"]["evolved"]["vs_seed"]
+    ev_vt = ab["variants"]["evolved"]["vs_textbook"]
+    max_star_p = max(
+        so_vs["total_tokens"]["p_holm"],
+        so_vs["duration_seconds"]["p_holm"],
+        ev_vs["total_tokens"]["p_holm"],
+        ev_vs["duration_seconds"]["p_holm"],
+    )
+
     lines.extend(
         [
             r"\midrule",
             (
-                r"\multicolumn{9}{l}{\footnotesize Notes: $^{***}p_{\mathrm{H}} \le 0.0005$ vs Seed. "
-                r"For \texttt{ablation\_session\_only}, Cliff's $\delta = -0.925$ (tokens vs Seed), $-0.815$ (tokens vs TB), "
-                r"$-0.695$ (dur vs Seed), $-0.645$ (dur vs TB). For \texttt{evolved} ($h_{\mathrm{r2}}$), "
-                r"$\delta = -0.875$ (tokens vs Seed, $p_{\mathrm{H}}=0.0005$), $-0.715$ (tokens vs TB, $p_{\mathrm{H}}=0.0016$), "
-                r"$-0.590$ (dur vs Seed, $p_{\mathrm{H}}=0.0005$), $-0.535$ (dur vs TB, $p_{\mathrm{H}}=0.0088$). "
+                r"\multicolumn{9}{l}{\footnotesize Notes: $^{***}p_{\mathrm{H}} \le "
+                f"{max_star_p:.4f}$ vs Seed. "
+                r"For \texttt{ablation\_session\_only}, Cliff's $\delta = "
+                f"{fmt_d(so_vs['total_tokens']['cliffs_delta'], decimals=3)}$ (tokens vs Seed), "
+                f"${fmt_d(so_vt['total_tokens']['cliffs_delta'], decimals=3)}$ (tokens vs TB), "
+                f"${fmt_d(so_vs['duration_seconds']['cliffs_delta'], decimals=3)}$ (dur vs Seed), "
+                f"${fmt_d(so_vt['duration_seconds']['cliffs_delta'], decimals=3)}$ (dur vs TB). "
+                r"For \texttt{evolved} ($h_{\mathrm{r2}}$), $\delta = "
+                f"{fmt_d(ev_vs['total_tokens']['cliffs_delta'], decimals=3)}$ "
+                f"(tokens vs Seed, $p_{{\\mathrm{{H}}}}={ev_vs['total_tokens']['p_holm']:.4f}$), "
+                f"${fmt_d(ev_vt['total_tokens']['cliffs_delta'], decimals=3)}$ "
+                f"(tokens vs TB, $p_{{\\mathrm{{H}}}}={ev_vt['total_tokens']['p_holm']:.4f}$), "
+                f"${fmt_d(ev_vs['duration_seconds']['cliffs_delta'], decimals=3)}$ "
+                f"(dur vs Seed, $p_{{\\mathrm{{H}}}}={ev_vs['duration_seconds']['p_holm']:.4f}$), "
+                f"${fmt_d(ev_vt['duration_seconds']['cliffs_delta'], decimals=3)}$ "
+                f"(dur vs TB, $p_{{\\mathrm{{H}}}}={ev_vt['duration_seconds']['p_holm']:.4f}$). "
                 r"Tasks \texttt{hh09--hh20} were authored strictly after $h_{\mathrm{r2}}$ was frozen.} \\"
             ),
             r"\bottomrule",
@@ -504,6 +568,176 @@ def build_table5_r3_replication(digest: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def build_table6_cross_family_claude(digest: dict[str, Any]) -> str:
+    """Table 6: Cross-family zero-shot transfer to Claude Sonnet 5.5 (n=8 4-variant + n=20 variance compression & OOD)."""
+    c8 = digest["ablations"]["l2-transfer-claude-sonnet-n8"]
+    c20 = digest["ablations"]["l2-transfer-claude-sonnet-n20"]
+    ood20 = digest["ood_splits_n20"]["l2-transfer-claude-sonnet-n20"]
+
+    variants_n8 = [
+        ("seed", "Seed ($h_{0}$)"),
+        ("textbook_baseline", "Textbook Baseline"),
+        ("ablation_session_only", "Session Only"),
+        ("evolved", "Evolved ($h_{\\mathrm{r2}}$)"),
+    ]
+
+    lines = [
+        "% Auto-generated by scripts/generate_paper_tables.py from all_metrics_digest.json",
+        r"\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrrrrr}",
+        r"\toprule",
+        r"\multicolumn{9}{l}{\textit{Panel A: Cross-Family 4-Variant Zero-Shot Transfer (\texttt{l2-transfer-claude-sonnet-n8}, \texttt{hard}, $n = 8$)}} \\",
+        r"\midrule",
+        r"Variant & Acc [95\% CI] & Tok/Task [95\% CI] & Tok vs Seed ($p_{\mathrm{H}}$, $\delta$) & Tok vs TB ($p_{\mathrm{H}}$, $\delta$) & Dur/Task [95\% CI] & Dur vs Seed ($p_{\mathrm{H}}$, $\delta$) & Dur vs TB ($p_{\mathrm{H}}$, $\delta$) & Wrap \\",
+        r"\midrule",
+    ]
+
+    for vk, vlabel in variants_n8:
+        v = c8["variants"][vk]
+        ci = v["ci"]
+        vs = v["vs_seed"]
+        vt = v["vs_textbook"]
+        acc_str = (
+            f"{ci['accuracy']['mean'] * 100:.1f}\\% "
+            f"[{ci['accuracy']['ci_low'] * 100:.1f}, {ci['accuracy']['ci_high'] * 100:.1f}]"
+        )
+        tok_str = (
+            f"{fmt_k(ci['total_tokens']['mean'])} "
+            f"[{fmt_k(ci['total_tokens']['ci_low'])}, {fmt_k(ci['total_tokens']['ci_high'])}]"
+        )
+        dur_str = (
+            f"{ci['duration_seconds']['mean']:.1f}s "
+            f"[{ci['duration_seconds']['ci_low']:.1f}, {ci['duration_seconds']['ci_high']:.1f}]"
+        )
+        if vk == "seed":
+            tok_vs_s = "ref"
+            dur_vs_s = "ref"
+        else:
+            tok_vs_s = (
+                f"{vs['token_delta_pct']:+.1f}\\% "
+                f"({vs['total_tokens']['p_holm']:.4f}, {fmt_d(vs['total_tokens']['cliffs_delta'])})"
+            )
+            if vk in ("textbook_baseline", "evolved"):
+                tok_vs_s = r"\textbf{" + tok_vs_s + "}"
+            dur_vs_s = (
+                f"{vs['duration_delta_pct']:+.1f}\\% "
+                f"({vs['duration_seconds']['p_holm']:.4f}, {fmt_d(vs['duration_seconds']['cliffs_delta'])})"
+            )
+        if vk == "textbook_baseline":
+            tok_vs_tb = "ref"
+            dur_vs_tb = "ref"
+        else:
+            tok_vs_tb = (
+                f"{vt['token_delta_pct']:+.1f}\\% "
+                f"({vt['total_tokens']['p_holm']:.4f}, {fmt_d(vt['total_tokens']['cliffs_delta'])})"
+            )
+            dur_vs_tb = (
+                f"{vt['duration_delta_pct']:+.1f}\\% "
+                f"({vt['duration_seconds']['p_holm']:.4f}, {fmt_d(vt['duration_seconds']['cliffs_delta'])})"
+            )
+            if vk == "ablation_session_only":
+                tok_vs_tb = r"\textbf{" + tok_vs_tb + "}"
+                dur_vs_tb = r"\textbf{" + dur_vs_tb + "}"
+        wrap_s = f"{v['wrapper_invocation_rate'] * 100:.0f}\\%"
+        lines.append(
+            f"{vlabel} & {acc_str} & {tok_str} & {tok_vs_s} & {tok_vs_tb} & {dur_str} & {dur_vs_s} & {dur_vs_tb} & {wrap_s} \\\\"
+        )
+
+    # Panel B: n=20 Seed vs Session Only with exact 95% CI width compression + OOD split
+    s20 = c20["variants"]["seed"]
+    so20 = c20["variants"]["ablation_session_only"]
+    s20_tw = s20["ci"]["total_tokens"]["ci_high"] - s20["ci"]["total_tokens"]["ci_low"]
+    so20_tw = so20["ci"]["total_tokens"]["ci_high"] - so20["ci"]["total_tokens"]["ci_low"]
+    tw_delta_pct = (so20_tw - s20_tw) / s20_tw * 100.0
+
+    s20_dw = s20["ci"]["duration_seconds"]["ci_high"] - s20["ci"]["duration_seconds"]["ci_low"]
+    so20_dw = so20["ci"]["duration_seconds"]["ci_high"] - so20["ci"]["duration_seconds"]["ci_low"]
+    dw_delta_pct = (so20_dw - s20_dw) / s20_dw * 100.0
+
+    lines.extend(
+        [
+            r"\midrule",
+            r"\multicolumn{9}{l}{\textit{Panel B: Scaled $n = 20$ Variance Compression \& OOD Generalization (\texttt{l2-transfer-claude-sonnet-n20}, \texttt{hard\_v2})}} \\",
+            r"\midrule",
+            r"Variant & Acc [95\% CI] & Tok/Task [95\% CI] & Tok CI Width & Tok vs Seed ($p_{\mathrm{H}}$, $\delta$) & Dur/Task [95\% CI] & Dur CI Width & \texttt{hh01--08} Pass & \texttt{hh09--20} OOD \\",
+            r"\midrule",
+        ]
+    )
+
+    for vk, vlabel in (("seed", "Seed ($h_{0}$)"), ("ablation_session_only", "Session Only")):
+        v = c20["variants"][vk]
+        ci = v["ci"]
+        vs = v["vs_seed"]
+        h1 = ood20[vk]["hh01_08"]
+        h2 = ood20[vk]["hh09_20"]
+        tw = ci["total_tokens"]["ci_high"] - ci["total_tokens"]["ci_low"]
+        dw = ci["duration_seconds"]["ci_high"] - ci["duration_seconds"]["ci_low"]
+
+        acc_str = (
+            f"{ci['accuracy']['mean'] * 100:.1f}\\% "
+            f"[{ci['accuracy']['ci_low'] * 100:.1f}, {ci['accuracy']['ci_high'] * 100:.1f}]"
+        )
+        tok_str = (
+            f"{fmt_k(ci['total_tokens']['mean'])} "
+            f"[{fmt_k(ci['total_tokens']['ci_low'])}, {fmt_k(ci['total_tokens']['ci_high'])}]"
+        )
+        dur_str = (
+            f"{ci['duration_seconds']['mean']:.1f}s "
+            f"[{ci['duration_seconds']['ci_low']:.1f}, {ci['duration_seconds']['ci_high']:.1f}]"
+        )
+        if vk == "seed":
+            tw_str = f"{fmt_k(tw)}"
+            dw_str = f"{dw:.1f}s"
+            tok_vs_s = "ref"
+            ood_str = f"{h2['passed']}/{h2['n']} ({h2['acc'] * 100:.1f}\\%)"
+        else:
+            tw_str = r"\textbf{" + f"{fmt_k(tw)} ({tw_delta_pct:+.1f}\\%)" + "}"
+            dw_str = r"\textbf{" + f"{dw:.1f}s ({dw_delta_pct:+.1f}\\%)" + "}"
+            tok_vs_s = (
+                f"{vs['token_delta_pct']:+.1f}\\% "
+                f"({vs['total_tokens']['p_holm']:.4f}, {fmt_d(vs['total_tokens']['cliffs_delta'])})"
+            )
+            ood_str = r"\textbf{" + f"{h2['passed']}/{h2['n']} ({h2['acc'] * 100:.1f}\\%)" + "}"
+        h1_str = f"{h1['passed']}/{h1['n']} ({h1['acc'] * 100:.1f}\\%)"
+        lines.append(
+            f"{vlabel} & {acc_str} & {tok_str} & {tw_str} & {tok_vs_s} & {dur_str} & {dw_str} & {h1_str} & {ood_str} \\\\"
+        )
+
+    so20_dur_pct = so20["vs_seed"]["duration_delta_pct"]
+    so20_dur_ph = so20["vs_seed"]["duration_seconds"]["p_holm"]
+    so20_dur_d = so20["vs_seed"]["duration_seconds"]["cliffs_delta"]
+    ev8_vs_so8_k = (
+        c8["variants"]["evolved"]["ci"]["total_tokens"]["mean"]
+        - c8["variants"]["ablation_session_only"]["ci"]["total_tokens"]["mean"]
+    ) / 1000.0
+
+    lines.extend(
+        [
+            r"\midrule",
+            (
+                r"\multicolumn{9}{l}{\footnotesize Notes: Panel A confirms both full checklist-tax elimination by "
+                r"\texttt{ablation\_session\_only} "
+                f"({c8['variants']['ablation_session_only']['vs_textbook']['token_delta_pct']:+.1f}\\% tok / "
+                f"{c8['variants']['ablation_session_only']['vs_textbook']['duration_delta_pct']:+.1f}\\% dur vs TB, "
+                f"both $p_{{\\mathrm{{H}}}}={c8['variants']['ablation_session_only']['vs_textbook']['total_tokens']['p_holm']:.4f}$) "
+                r"and the 5/5 cross-family Scaffolding Overhead Paradox (\texttt{evolved} "
+                f"{c8['variants']['evolved']['vs_seed']['token_delta_pct']:+.1f}\\% vs Seed, "
+                f"$p_{{\\mathrm{{H}}}}={c8['variants']['evolved']['vs_seed']['total_tokens']['p_holm']:.4f}$; "
+                f"+{ev8_vs_so8_k:.1f}k tok/task over "
+                r"\texttt{session\_only}). Panel B shows non-significant mean duration shift "
+                f"({so20_dur_pct:+.1f}\\%, $p_{{\\mathrm{{H}}}}={so20_dur_ph:.4f}$, $\\delta={fmt_d(so20_dur_d)}$) "
+                r"alongside sharp 95\% CI width compression "
+                f"({tw_delta_pct:+.1f}\\% tokens, {dw_delta_pct:+.1f}\\% duration) and "
+                f"{ood20['seed']['hh09_20']['passed']}/{ood20['seed']['hh09_20']['n']} $\\to$ "
+                f"{ood20['ablation_session_only']['hh09_20']['passed']}/{ood20['ablation_session_only']['hh09_20']['n']} "
+                r"on strictly OOD tasks (\texttt{hh09--hh20}).} \\"
+            ),
+            r"\bottomrule",
+            r"\end{tabular}}",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Generate booktabs LaTeX tables from all_metrics_digest.json."
@@ -532,6 +766,7 @@ def main(argv: list[str] | None = None) -> int:
         "table3_causal_ablation_n20.tex": build_table3_causal_ablation_n20(digest),
         "table4_four_tier_ladder.tex": build_table4_four_tier_ladder(digest),
         "table5_r3_replication.tex": build_table5_r3_replication(digest),
+        "table6_cross_family_claude.tex": build_table6_cross_family_claude(digest),
     }
     for fname, content in outputs.items():
         target = out_dir / fname

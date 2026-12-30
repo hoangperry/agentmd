@@ -3,11 +3,12 @@
 \toprule
 Model / Run & Suite ($n, r$) & Acc $\Delta$ & Token $\Delta$ & Tok $p$ / $p_{\mathrm{H}}$ ($\delta$) & Dur $\Delta$ & Dur $p$ / $p_{\mathrm{H}}$ ($\delta$) \\
 \midrule
-\multicolumn{7}{l}{\textit{Panel A: Claude Sonnet 5.5 Replications (Token Tax Regime: all 4 positive and significant)}} \\
+\multicolumn{7}{l}{\textit{Panel A: Claude Sonnet 5.5 Replications (Token Tax Regime: all 5 positive and significant)}} \\
 Claude (l1-exp-claude-hard) & hard (8, 1) & +12.5pp & \textbf{+18.8\%} & $p=0.0078$ & +21.3\% & $p=0.1797$ \\
 Claude (l1-steered-claude-hard) & hard (8, 1) & +0.0pp & \textbf{+9.8\%} & $p=0.0078$ & +11.5\% & $p=0.0938$ \\
 Claude clean baseline ($r=3$) & hard (8, 3) & +4.2pp & \textbf{+15.0\%} & $p=0.0156$ & +26.5\% & $p=0.0156$ \\
 Claude clean baseline ($r=2$) & hard (8, 2) & +6.2pp & \textbf{+16.6\%} & $p=0.0078$ & +25.5\% & $p=0.1641$ \\
+Claude (l2-transfer-claude-sonnet-n8) & hard (8, 1) & +12.5pp & \textbf{+25.1\%} & $p=0.0078$ / $p_{\mathrm{H}}=0.0234$ (+0.59) & +34.2\% & $p=0.0156$ / $p_{\mathrm{H}}=0.0469$ (+0.28) \\
 \midrule
 \multicolumn{7}{l}{\textit{Panel B: Gemini Carbon on Hard Suite ($n = 8$ Held-Out)}} \\
 Gemini Carbon (l1-exp-gemini-hard) & hard (8, 1) & -25.0pp & -17.9\% & $p=0.1406$ & +7.2\% & $p=0.2266$ \\

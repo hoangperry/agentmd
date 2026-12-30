@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="505" viewBox="0 0 1180 505" role="img" aria-label="Two Faces of the Human Checklist Tax (Textbook Baseline Relative to Minimal Seed)">
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="535" viewBox="0 0 1180 535" role="img" aria-label="Two Faces of the Human Checklist Tax (Textbook Baseline Relative to Minimal Seed)">
   <title>Two Faces of the Human Checklist Tax (Textbook Baseline Relative to Minimal Seed)</title>
   <style>
     .title { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 15.5px; font-weight: 700; fill: #0F172A; }
@@ -14,63 +14,68 @@
     .legend { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 10px; fill: #0F172A; }
     .footnote { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 9.2px; fill: #475569; }
   </style>
-  <rect x="0" y="0" width="1180" height="505" fill="#FFFFFF"/>
+  <rect x="0" y="0" width="1180" height="535" fill="#FFFFFF"/>
   <text x="24" y="28" class="title">Two Faces of the Human Checklist Tax (Textbook Baseline Relative to Minimal Seed)</text>
-  <text x="24" y="46" class="subtitle">Left: Token Delta % vs Duration Delta % quadrant separation.  Right: Paired Token and Duration deltas across 4 Claude replications and 4 Gemini n = 20 tiers.</text>
+  <text x="24" y="46" class="subtitle">Left: Token Delta % vs Duration Delta % quadrant separation.  Right: Paired Token and Duration deltas across 5 Claude replications and 4 Gemini n = 20 tiers.</text>
   <text x="76.0" y="76" class="panel-title">A. Token Delta % vs Duration Delta % Regimes</text>
-  <rect x="76.0" y="92.0" width="250.0" height="275.6" fill="#E0F2FE" fill-opacity="0.48"/>
-  <rect x="326.0" y="92.0" width="250.0" height="275.6" fill="#FEF3C7" fill-opacity="0.55"/>
+  <rect x="76.0" y="92.0" width="241.9" height="295.1" fill="#E0F2FE" fill-opacity="0.48"/>
+  <rect x="317.9" y="92.0" width="258.1" height="295.1" fill="#FEF3C7" fill-opacity="0.55"/>
+  <line x1="156.6" y1="92.0" x2="156.6" y2="424.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="156.6" y="439.0" text-anchor="middle" class="tick">-20%</text>
+  <line x1="237.3" y1="92.0" x2="237.3" y2="424.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="237.3" y="439.0" text-anchor="middle" class="tick">-10%</text>
+  <line x1="317.9" y1="92.0" x2="317.9" y2="424.0" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="317.9" y="439.0" text-anchor="middle" class="tick">+0%</text>
+  <line x1="398.6" y1="92.0" x2="398.6" y2="424.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="398.6" y="439.0" text-anchor="middle" class="tick">+10%</text>
+  <line x1="479.2" y1="92.0" x2="479.2" y2="424.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="479.2" y="439.0" text-anchor="middle" class="tick">+20%</text>
+  <line x1="559.9" y1="92.0" x2="559.9" y2="424.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="559.9" y="439.0" text-anchor="middle" class="tick">+30%</text>
+  <line x1="76.0" y1="387.1" x2="576.0" y2="387.1" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="68.0" y="390.6" text-anchor="end" class="tick">+0%</text>
+  <line x1="76.0" y1="325.6" x2="576.0" y2="325.6" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="68.0" y="329.1" text-anchor="end" class="tick">+10%</text>
+  <line x1="76.0" y1="264.1" x2="576.0" y2="264.1" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="68.0" y="267.6" text-anchor="end" class="tick">+20%</text>
+  <line x1="76.0" y1="202.7" x2="576.0" y2="202.7" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="68.0" y="206.2" text-anchor="end" class="tick">+30%</text>
+  <line x1="76.0" y1="141.2" x2="576.0" y2="141.2" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="68.0" y="144.7" text-anchor="end" class="tick">+40%</text>
   <text x="84.0" y="108.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.5px" font-weight="700" fill="#0072B2">Gemini Latency Tax Regime</text>
   <text x="84.0" y="121.0" class="val-muted">Negative Token Delta, Positive Latency Tax</text>
   <text x="568.0" y="108.0" text-anchor="end" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.5px" font-weight="700" fill="#B45309">Claude Double Tax Regime</text>
-  <text x="568.0" y="121.0" text-anchor="end" class="val-muted">Positive Token Tax (+9.8% to +18.8%) + Latency</text>
-  <line x1="147.4" y1="92.0" x2="147.4" y2="402.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="147.4" y="417.0" text-anchor="middle" class="tick">-20%</text>
-  <line x1="236.7" y1="92.0" x2="236.7" y2="402.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="236.7" y="417.0" text-anchor="middle" class="tick">-10%</text>
-  <line x1="326.0" y1="92.0" x2="326.0" y2="402.0" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="4 3"/>
-  <text x="326.0" y="417.0" text-anchor="middle" class="tick">+0%</text>
-  <line x1="415.3" y1="92.0" x2="415.3" y2="402.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="415.3" y="417.0" text-anchor="middle" class="tick">+10%</text>
-  <line x1="504.6" y1="92.0" x2="504.6" y2="402.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="504.6" y="417.0" text-anchor="middle" class="tick">+20%</text>
-  <line x1="76.0" y1="367.6" x2="576.0" y2="367.6" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="4 3"/>
-  <text x="68.0" y="371.1" text-anchor="end" class="tick">+0%</text>
-  <line x1="76.0" y1="310.1" x2="576.0" y2="310.1" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="68.0" y="313.6" text-anchor="end" class="tick">+10%</text>
-  <line x1="76.0" y1="252.7" x2="576.0" y2="252.7" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="68.0" y="256.2" text-anchor="end" class="tick">+20%</text>
-  <line x1="76.0" y1="195.3" x2="576.0" y2="195.3" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="68.0" y="198.8" text-anchor="end" class="tick">+30%</text>
-  <line x1="76.0" y1="137.9" x2="576.0" y2="137.9" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="68.0" y="141.4" text-anchor="end" class="tick">+40%</text>
-  <rect x="76.0" y="92.0" width="500.0" height="310.0" fill="none" stroke="#94A3B8" stroke-width="1.2"/>
-  <text x="326.0" y="435.0" text-anchor="middle" class="axis-label">Token Delta % (Textbook vs Seed)</text>
-  <text x="24" y="247.0" text-anchor="middle" class="axis-label" transform="rotate(-90 24 247.0)">Duration Delta % (Textbook vs Seed)</text>
-  <circle cx="493.6" cy="245.5" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="493.6" y1="245.5" x2="502.6" y2="257.5" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="505.6" y="259.5" text-anchor="start" class="val-small">Claude r=1 (exp)</text>
-  <circle cx="413.9" cy="301.8" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="413.9" y1="301.8" x2="422.9" y2="303.8" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="425.9" y="305.8" text-anchor="start" class="val-small">Claude r=1 (steered)</text>
-  <circle cx="460.2" cy="215.5" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="460.2" y1="215.5" x2="451.2" y2="203.5" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="448.2" y="205.5" text-anchor="end" class="val-small">Claude r=3 (n=8)</text>
-  <circle cx="474.3" cy="220.9" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="474.3" y1="220.9" x2="483.3" y2="202.9" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="486.3" y="204.9" text-anchor="start" class="val-small">Claude r=2 (n=8)</text>
-  <polygon points="185.9,350.1 192.4,356.6 185.9,363.1 179.4,356.6" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="185.9" y1="356.6" x2="194.9" y2="358.6" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="197.9" y="360.6" text-anchor="start" class="val-small">Carbon (n=20)</text>
-  <polygon points="142.2,163.8 148.7,170.3 142.2,176.8 135.7,170.3" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="142.2" y1="170.3" x2="151.2" y2="172.3" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="154.2" y="174.3" text-anchor="start" class="val-small">Helium (n=20)</text>
-  <polygon points="159.6,314.3 166.1,320.8 159.6,327.3 153.1,320.8" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="159.6" y1="320.8" x2="152.6" y2="306.8" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="149.6" y="308.8" text-anchor="end" class="val-small">Hydrogen (n=20)</text>
-  <polygon points="248.9,308.6 255.4,315.1 248.9,321.6 242.4,315.1" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
-  <line x1="248.9" y1="315.1" x2="257.9" y2="303.1" stroke="#94A3B8" stroke-width="0.9"/>
-  <text x="260.9" y="305.1" text-anchor="start" class="val-small">Neon (n=20)</text>
+  <text x="568.0" y="121.0" text-anchor="end" class="val-muted">Positive Token Tax (+9.8% to +25.1%) + Latency</text>
+  <rect x="76.0" y="92.0" width="500.0" height="332.0" fill="none" stroke="#94A3B8" stroke-width="1.2"/>
+  <text x="326.0" y="457.0" text-anchor="middle" class="axis-label">Token Delta % (Textbook vs Seed)</text>
+  <text x="24" y="258.0" text-anchor="middle" class="axis-label" transform="rotate(-90 24 258.0)">Duration Delta % (Textbook vs Seed)</text>
+  <circle cx="469.3" cy="256.4" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="469.3" y1="256.4" x2="478.3" y2="270.4" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="481.3" y="272.4" text-anchor="start" class="val-small">Claude r=1 (exp)</text>
+  <circle cx="397.3" cy="316.7" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="397.3" y1="316.7" x2="406.3" y2="320.7" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="409.3" y="322.7" text-anchor="start" class="val-small">Claude r=1 (steered)</text>
+  <circle cx="439.1" cy="224.2" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="439.1" y1="224.2" x2="430.1" y2="210.2" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="427.1" y="212.2" text-anchor="end" class="val-small">Claude r=3 (n=8)</text>
+  <circle cx="451.9" cy="230.1" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="451.9" y1="230.1" x2="460.9" y2="214.1" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="463.9" y="216.1" text-anchor="start" class="val-small">Claude r=2 (n=8)</text>
+  <circle cx="520.8" cy="176.5" r="6" fill="#E69F00" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="520.8" y1="176.5" x2="511.8" y2="162.5" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="508.8" y="164.5" text-anchor="end" class="val-small">Claude transfer (n=8)</text>
+  <polygon points="191.4,368.9 197.9,375.4 191.4,381.9 184.9,375.4" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="191.4" y1="375.4" x2="200.4" y2="377.4" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="203.4" y="379.4" text-anchor="start" class="val-small">Carbon (n=20)</text>
+  <polygon points="151.9,169.4 158.4,175.9 151.9,182.4 145.4,175.9" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="151.9" y1="175.9" x2="160.9" y2="177.9" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="163.9" y="179.9" text-anchor="start" class="val-small">Helium (n=20)</text>
+  <polygon points="167.6,330.6 174.1,337.1 167.6,343.6 161.1,337.1" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="167.6" y1="337.1" x2="160.6" y2="321.1" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="157.6" y="323.1" text-anchor="end" class="val-small">Hydrogen (n=20)</text>
+  <polygon points="248.3,324.5 254.8,331.0 248.3,337.5 241.8,331.0" fill="#0072B2" stroke="#0F172A" stroke-width="1.3"/>
+  <line x1="248.3" y1="331.0" x2="257.3" y2="317.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <text x="260.3" y="319.0" text-anchor="start" class="val-small">Neon (n=20)</text>
   <text x="623.0" y="76" class="panel-title">B. Per-Run Token vs Duration Deltas (%)</text>
   <rect x="623.0" y="85" width="10" height="10" fill="#E69F00" rx="2"/>
   <text x="638.0" y="94" class="tick">Claude Token Delta %</text>
@@ -78,64 +83,69 @@
   <text x="779.0" y="94" class="tick">Gemini Token Delta %</text>
   <rect x="908.0" y="85" width="10" height="10" fill="#D55E00" rx="2"/>
   <text x="923.0" y="94" class="tick">Duration Delta %</text>
-  <line x1="777.5" y1="108.0" x2="777.5" y2="404.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="777.5" y="418.0" text-anchor="middle" class="tick">-30%</text>
-  <line x1="826.2" y1="108.0" x2="826.2" y2="404.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="826.2" y="418.0" text-anchor="middle" class="tick">-20%</text>
-  <line x1="874.9" y1="108.0" x2="874.9" y2="404.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="874.9" y="418.0" text-anchor="middle" class="tick">-10%</text>
-  <line x1="923.6" y1="108.0" x2="923.6" y2="404.0" stroke="#94A3B8" stroke-width="1.4"/>
-  <text x="923.6" y="418.0" text-anchor="middle" class="tick">+0%</text>
-  <line x1="972.4" y1="108.0" x2="972.4" y2="404.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="972.4" y="418.0" text-anchor="middle" class="tick">+10%</text>
-  <line x1="1021.1" y1="108.0" x2="1021.1" y2="404.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="1021.1" y="418.0" text-anchor="middle" class="tick">+20%</text>
-  <line x1="1069.8" y1="108.0" x2="1069.8" y2="404.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="1069.8" y="418.0" text-anchor="middle" class="tick">+30%</text>
-  <line x1="1118.5" y1="108.0" x2="1118.5" y2="404.0" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="1118.5" y="418.0" text-anchor="middle" class="tick">+40%</text>
-  <text x="748.0" y="128.5" text-anchor="end" class="val-small">Claude r=1 (exp)</text>
-  <rect x="923.6" y="115.0" width="91.4" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
-  <text x="1019.1" y="123.5" class="val-small">+18.8%**</text>
-  <rect x="923.6" y="127.0" width="103.6" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="1031.2" y="135.5" class="val-small">+21.3%</text>
-  <text x="748.0" y="163.5" text-anchor="end" class="val-small">Claude r=1 (steer)</text>
-  <rect x="923.6" y="150.0" width="47.9" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
-  <text x="975.6" y="158.5" class="val-small">+9.8%**</text>
-  <rect x="923.6" y="162.0" width="55.8" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="983.5" y="170.5" class="val-small">+11.5%</text>
-  <text x="748.0" y="198.5" text-anchor="end" class="val-small">Claude r=3 (n=8)</text>
-  <rect x="923.6" y="185.0" width="73.2" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
-  <text x="1000.9" y="193.5" class="val-small">+15.0%*</text>
-  <rect x="923.6" y="197.0" width="129.1" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="1056.7" y="205.5" class="val-small">+26.5%*</text>
-  <text x="748.0" y="233.5" text-anchor="end" class="val-small">Claude r=2 (n=8)</text>
-  <rect x="923.6" y="220.0" width="80.9" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
-  <text x="1008.6" y="228.5" class="val-small">+16.6%**</text>
-  <rect x="923.6" y="232.0" width="124.4" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="1052.1" y="240.5" class="val-small">+25.5%</text>
-  <line x1="623.0" y1="255.5" x2="1156" y2="255.5" stroke="#94A3B8" stroke-width="1" stroke-dasharray="3 3"/>
-  <text x="748.0" y="278.5" text-anchor="end" class="val-small">Gemini Carbon (n=20)</text>
-  <rect x="847.2" y="265.0" width="76.4" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
-  <text x="843.2" y="273.5" text-anchor="end" class="val-small">-15.7%</text>
-  <rect x="923.6" y="277.0" width="9.3" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="936.9" y="285.5" class="val-small">+1.9%</text>
-  <text x="748.0" y="313.5" text-anchor="end" class="val-small">Gemini Helium (n=20)</text>
-  <rect x="823.3" y="300.0" width="100.3" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
-  <text x="819.3" y="308.5" text-anchor="end" class="val-small">-20.6%***</text>
-  <rect x="923.6" y="312.0" width="167.4" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="1095.0" y="320.5" class="val-small">+34.4%</text>
-  <text x="748.0" y="348.5" text-anchor="end" class="val-small">Gemini Hydrogen (n=20)</text>
-  <rect x="832.8" y="335.0" width="90.8" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
-  <text x="828.8" y="343.5" text-anchor="end" class="val-small">-18.6%*</text>
-  <rect x="923.6" y="347.0" width="39.7" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="967.3" y="355.5" class="val-small">+8.1%</text>
-  <text x="748.0" y="383.5" text-anchor="end" class="val-small">Gemini Neon (n=20)</text>
-  <rect x="881.6" y="370.0" width="42.0" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
-  <text x="877.6" y="378.5" text-anchor="end" class="val-small">-8.6%</text>
-  <rect x="923.6" y="382.0" width="44.5" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
-  <text x="972.1" y="390.5" class="val-small">+9.1%*</text>
-  <line x1="24" y1="456" x2="1156" y2="456" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="24" y="470" class="footnote">Stars denote p &lt; 0.05 (*), p &lt; 0.01 (**) for exact paired permutation tests on Claude (n = 8) and Holm-Bonferroni adjusted p_holm on Gemini (n = 20; *** p_holm &lt; 0.001).</text>
-  <text x="24" y="486" class="footnote">Every Claude replication incurs a statistically significant Token Tax (+9.8% to +18.8%, all p &lt;= 0.0156), whereas every Gemini n = 20 tier incurs a Latency Tax (+1.9% to +34.4%) despite negative token deltas.</text>
+  <line x1="777.0" y1="106.0" x2="777.0" y2="428.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="777.0" y="442.0" text-anchor="middle" class="tick">-30%</text>
+  <line x1="824.5" y1="106.0" x2="824.5" y2="428.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="824.5" y="442.0" text-anchor="middle" class="tick">-20%</text>
+  <line x1="872.0" y1="106.0" x2="872.0" y2="428.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="872.0" y="442.0" text-anchor="middle" class="tick">-10%</text>
+  <line x1="919.5" y1="106.0" x2="919.5" y2="428.0" stroke="#94A3B8" stroke-width="1.4"/>
+  <text x="919.5" y="442.0" text-anchor="middle" class="tick">+0%</text>
+  <line x1="967.0" y1="106.0" x2="967.0" y2="428.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="967.0" y="442.0" text-anchor="middle" class="tick">+10%</text>
+  <line x1="1014.5" y1="106.0" x2="1014.5" y2="428.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="1014.5" y="442.0" text-anchor="middle" class="tick">+20%</text>
+  <line x1="1062.0" y1="106.0" x2="1062.0" y2="428.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="1062.0" y="442.0" text-anchor="middle" class="tick">+30%</text>
+  <line x1="1109.5" y1="106.0" x2="1109.5" y2="428.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="1109.5" y="442.0" text-anchor="middle" class="tick">+40%</text>
+  <text x="748.0" y="126.5" text-anchor="end" class="val-small">Claude r=1 (exp)</text>
+  <rect x="919.5" y="113.0" width="89.2" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
+  <text x="1012.7" y="121.5" class="val-small">+18.8%**</text>
+  <rect x="919.5" y="125.0" width="101.0" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="1024.5" y="133.5" class="val-small">+21.3%</text>
+  <text x="748.0" y="160.5" text-anchor="end" class="val-small">Claude r=1 (steer)</text>
+  <rect x="919.5" y="147.0" width="46.7" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
+  <text x="970.2" y="155.5" class="val-small">+9.8%**</text>
+  <rect x="919.5" y="159.0" width="54.4" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="977.9" y="167.5" class="val-small">+11.5%</text>
+  <text x="748.0" y="194.5" text-anchor="end" class="val-small">Claude r=3 (n=8)</text>
+  <rect x="919.5" y="181.0" width="71.4" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
+  <text x="994.9" y="189.5" class="val-small">+15.0%*</text>
+  <rect x="919.5" y="193.0" width="125.8" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="1049.3" y="201.5" class="val-small">+26.5%*</text>
+  <text x="748.0" y="228.5" text-anchor="end" class="val-small">Claude r=2 (n=8)</text>
+  <rect x="919.5" y="215.0" width="78.9" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
+  <text x="1002.4" y="223.5" class="val-small">+16.6%**</text>
+  <rect x="919.5" y="227.0" width="121.3" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="1044.8" y="235.5" class="val-small">+25.5%</text>
+  <text x="748.0" y="262.5" text-anchor="end" class="val-small">Claude transfer (n=8)</text>
+  <rect x="919.5" y="249.0" width="119.5" height="10" fill="#E69F00" fill-opacity="0.9" rx="2"/>
+  <text x="1043.0" y="257.5" class="val-small">+25.1%*</text>
+  <rect x="919.5" y="261.0" width="162.7" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="1086.2" y="269.5" class="val-small">+34.2%*</text>
+  <line x1="623.0" y1="283.5" x2="1156" y2="283.5" stroke="#94A3B8" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="748.0" y="306.5" text-anchor="end" class="val-small">Gemini Carbon (n=20)</text>
+  <rect x="845.0" y="293.0" width="74.5" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
+  <text x="841.0" y="301.5" text-anchor="end" class="val-small">-15.7%</text>
+  <rect x="919.5" y="305.0" width="9.0" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="932.5" y="313.5" class="val-small">+1.9%</text>
+  <text x="748.0" y="340.5" text-anchor="end" class="val-small">Gemini Helium (n=20)</text>
+  <rect x="821.7" y="327.0" width="97.8" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
+  <text x="817.7" y="335.5" text-anchor="end" class="val-small">-20.6%***</text>
+  <rect x="919.5" y="339.0" width="163.2" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="1086.7" y="347.5" class="val-small">+34.4%</text>
+  <text x="748.0" y="374.5" text-anchor="end" class="val-small">Gemini Hydrogen (n=20)</text>
+  <rect x="831.0" y="361.0" width="88.5" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
+  <text x="827.0" y="369.5" text-anchor="end" class="val-small">-18.6%*</text>
+  <rect x="919.5" y="373.0" width="38.7" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="962.2" y="381.5" class="val-small">+8.1%</text>
+  <text x="748.0" y="408.5" text-anchor="end" class="val-small">Gemini Neon (n=20)</text>
+  <rect x="878.5" y="395.0" width="41.0" height="10" fill="#0072B2" fill-opacity="0.9" rx="2"/>
+  <text x="874.5" y="403.5" text-anchor="end" class="val-small">-8.6%</text>
+  <rect x="919.5" y="407.0" width="43.4" height="10" fill="#D55E00" fill-opacity="0.88" rx="2"/>
+  <text x="966.9" y="415.5" class="val-small">+9.1%*</text>
+  <line x1="24" y1="484" x2="1156" y2="484" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="24" y="498" class="footnote">Stars denote p &lt; 0.05 (*), p &lt; 0.01 (**) for exact paired permutation tests on Claude (n = 8; p_holm on Claude transfer n = 8) and Holm-Bonferroni p_holm on Gemini (n = 20; *** p_holm &lt; 0.001).</text>
+  <text x="24" y="514" class="footnote">Every Claude replication (5/5) incurs a statistically significant Token Tax (+9.8% to +25.1%), whereas every Gemini n = 20 tier incurs a Latency Tax (+1.9% to +34.4%) despite negative token deltas.</text>
 </svg>

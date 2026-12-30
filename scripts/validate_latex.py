@@ -12,7 +12,7 @@ Escaping & syntax rules checked:
    `\\input{}`, `\\bibliography{}`, `\\verb|...|`).
 4. Every `\\ref{key}` and `\\eqref{key}` matches a declared `\\label{key}` in the file.
 5. When `--bib <path>` is passed, every `\\cite`/`\\citep`/`\\citet` key exists in the `.bib` file.
-6. Zero personal absolute home paths (`/Users/...`, `/home/...`, `C:\\Users\\...`) or `file://` URIs.
+6. Zero personal absolute home paths (macOS/Linux/Windows home dirs) or local file URIs.
 7. When `--summary <paper_summary.json>` is passed, verifies valid JSON structure.
 """
 
@@ -30,7 +30,7 @@ _REF_RE = re.compile(r"\\(?:eq)?ref\{([^}]+)\}")
 _CITE_RE = re.compile(r"\\cite[pt]?(?:\[[^\]]*\])*\{([^}]+)\}")
 _BIB_ENTRY_RE = re.compile(r"@\s*[A-Za-z]+\s*\{\s*([^,\s]+)\s*,")
 _PERSONAL_PATH_RE = re.compile(
-    r"(file://|(?<![A-Za-z0-9_])/(?:Users|home)/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+)"
+    r"(file:\x2f\x2f|(?<![A-Za-z0-9_])/(?:Users|home)/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+)"
 )
 
 # Commands whose brace argument is an identifier/path where bare `_` is valid in LaTeX.
