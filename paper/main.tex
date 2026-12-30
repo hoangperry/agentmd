@@ -1,0 +1,429 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{black!25},
+  backgroundcolor=\color{black!3},
+  columns=fullflexible,
+  keepspaces=true
+}
+
+\title{\textbf{Turn-Budget Compression Dominates Self-Improving Coding Harnesses:\\Multi-Tier Causal Evidence and the Two Faces of the Human Checklist Tax}}
+
+\author{
+  Hoang Perry\\
+  \textit{Independent Research --- \texttt{agy-rsi-lab v0.3}}
+}
+
+\date{December 30, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Fixed-weight recursive self-improvement (RSI) for coding agents seeks to boost reliability and efficiency by evolving the surrounding execution harness rather than updating model weights. Yet most harness-evolution studies evaluate monolithic changes, leaving open \emph{which} harness surface drives held-out gains, whether evolved harnesses transfer across model capability tiers, and how they compare against carefully written human checklists. We present a controlled empirical study across \textbf{37.80M clean tokens} (37,799,906 tokens spanning 5 live evolution experiments, 504 clean ablation and transfer evaluations, and 80 clean cross-family baseline replications) on \texttt{agy-rsi-lab v0.3}, a zero-dependency benchmark of 44 frozen Python standard-library software engineering tasks including a balanced 20-task sealed held-out suite (\texttt{hard\_v2}, $4 \times 5$ families). First, a controlled one-variable steering ablation shows that disclosing static AST validator rules and train-only prior-round rejection history raises meta-proposal AST validity from $1/6$ to $5/6$ and unlocks promotion ($0/6 \to 2/3$ on Gemini Carbon), producing $h_{\mathrm{r2}}$. Second, a 6-variant causal surface ablation on Gemini Carbon ($n = 20$) demonstrates that \emph{Turn-Budget Compression} inside \texttt{coding\_session.md} alone accounts for nearly the entire gain: \texttt{ablation\_session\_only} lifts accuracy by $+40.0$pp ($45.0\% \to 85.0\%$, $p_{\mathrm{Holm}} = 0.0308$, Cliff's $\delta = +0.40$) while cutting tokens by $-50.5\%$ ($p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.925$) and duration by $-33.2\%$ ($p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.695$), and achieves $11/12 = 91.7\%$ on strictly out-of-distribution tasks authored after $h_{\mathrm{r2}}$ was frozen. Full $h_{\mathrm{r2}}$ reaches $90.0\%$ ($+45.0$pp, $p_{\mathrm{Holm}} = 0.0195$) with $-42.6\%$ tokens ($p_{\mathrm{Holm}} = 0.0005$), whereas isolated rules or tool wrappers yield non-significant changes. Third, zero-shot transfer across a four-tier Gemini capability ladder (Carbon, Helium, Hydrogen, Neon; $n = 20$ each) reveals universal token compression ($-31.6\%$ to $-50.5\%$ for \texttt{session\_only}, all $p_{\mathrm{Holm}} \le 0.0005$, $|\delta| \ge 0.735$) alongside a \emph{Scaffolding Overhead Paradox}: removing evolved rules and wrappers saves an additional $0.8\text{k}$--$5.5\text{k}$ tokens/task at all four tiers. Finally, comparing a textbook human checklist against a 193-character minimal seed exposes \emph{Two Faces of the Human Checklist Tax}: a consistent Token Tax on Claude Sonnet 5.5 ($+9.8\%$ to $+18.8\%$ across four replications, all $p \le 0.0156$) versus a Latency Tax on Gemini ($+1.9\%$ to $+34.4\%$ across all four $n = 20$ tiers despite negative token deltas).
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Modern coding agents are composite systems whose real-world performance depends heavily on their \emph{execution harness}---the session workflow instructions, invariant engineering rules, and local verification tools wrapping a frozen foundation model \citep{zhang2026rsibench,liu2026rsigalaxy}. Because modifying prompts and verification wrappers is dramatically cheaper than weight fine-tuning, bounded harness self-improvement has emerged as an attractive path to improving reliability and reducing inference cost. However, three foundational empirical questions remain poorly characterized in controlled settings:
+\begin{enumerate}
+  \item \textbf{Causal attribution:} When a meta-agent edits multiple harness artifacts simultaneously (workflow protocol, invariant rules, and verification tooling), which artifact causally drives held-out accuracy and cost improvements?
+  \item \textbf{Capability-ladder transfer:} Does a harness evolved on a smaller, timeout-prone executor transfer zero-shot to stronger tiers that already operate near ceiling accuracy, and does extra harness scaffolding help or hurt stronger models?
+  \item \textbf{Human checklist baselines:} Do hand-authored ``best-practice'' engineering checklists systematically outperform minimal prompts, or do they impose hidden token and latency taxes that differ across model families?
+\end{enumerate}
+
+To answer these questions with non-pseudoreplicated statistical rigor and strict split isolation, we build \texttt{agy-rsi-lab v0.3} (pure Python 3.11+ standard library, zero external dependencies) and conduct a multi-model, multi-tier study totaling \textbf{37,799,906 clean tokens} across 5 live evolution runs, 504 clean ablation and transfer evaluations, and 80 clean cross-family baseline replications. Our empirical findings yield five primary contributions:
+
+\begin{enumerate}
+  \item \textbf{Constructive Steering Unlocks Harness Evolution (Table~\ref{tab:evolution_steering}).} In a controlled one-variable A/B comparison on the \texttt{hard} suite, disclosing static AST wrapper constraints and a bounded, leak-checked train-only history of prior round rejections (\texttt{prior\_rounds}, inspired by \citet{banerjee2026steergen}) raises meta-proposal AST validity from $1/6$ ($16.7\%$) to $5/6$ ($83.3\%$) and increases accepted promotions from $0/6$ to $2/3$ on Gemini Carbon, producing the evolved harness $h_{\mathrm{r2}}$.
+  \item \textbf{Turn-Budget Compression Causally Dominates Multi-Surface Evolution (Table~\ref{tab:causal_ablation_n20}, Figure~\ref{fig:causal_ablation}).} On the 20-task sealed \texttt{hard\_v2} held-out suite, isolating the evolved workflow protocol (\texttt{ablation\_session\_only}) lifts Gemini Carbon accuracy from $45.0\%$ to $85.0\%$ ($+40.0$pp, $p_{\mathrm{Holm}} = 0.0308$, $\delta = +0.40$), cuts tokens by $-50.5\%$ ($p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.925$), and cuts wall-clock duration by $-33.2\%$ ($p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.695$). Neither evolved rules alone ($45.0\%$, $+0.0$pp) nor the evolved verification wrapper alone ($65.0\%$, $p_{\mathrm{Holm}} = 0.6506$) reaches statistical significance. Both \texttt{session\_only} and full $h_{\mathrm{r2}}$ generalize to strictly out-of-distribution tasks (\texttt{hh09--hh20}) written after $h_{\mathrm{r2}}$ was frozen, solving $11/12 = 91.7\%$ versus $6/12 = 50.0\%$ for \texttt{seed}.
+  \item \textbf{Universal Cross-Tier Efficiency Transfer (Table~\ref{tab:four_tier_ladder}, Figure~\ref{fig:four_tier_ladder}).} Transferred zero-shot across four Gemini capability tiers (Carbon, Helium, Hydrogen, Neon; $n = 20$ each), \texttt{ablation\_session\_only} achieves large, Holm-significant token reductions at every tier ($-50.5\%$, $-34.9\%$, $-38.7\%$, and $-31.6\%$ vs.\ \texttt{seed}; all $p_{\mathrm{Holm}} \le 0.0005$, Cliff's $\delta \in [-0.925, -0.735]$), even where Neon already sits at $100\%$ ceiling accuracy.
+  \item \textbf{The Scaffolding Overhead Paradox (Table~\ref{tab:four_tier_ladder}, Figure~\ref{fig:four_tier_ladder}).} Across \emph{all four} Gemini tiers, the lean \texttt{ablation\_session\_only} harness ($2,715$ prompt chars) consumes fewer tokens per task than the full evolved harness $h_{\mathrm{r2}}$ ($4,586$ prompt chars): saving $5.5\text{k}$ on Carbon, $0.8\text{k}$ on Helium, $2.1\text{k}$ on Hydrogen, and $2.9\text{k}$ on Neon. Adding evolved rule lists and a custom CLI verifier pays a recurring prompt-and-tool tax with zero accuracy gain on Helium ($95\%$ vs.\ $95\%$) and Neon ($100\%$ vs.\ $100\%$).
+  \item \textbf{Two Faces of the Human Checklist Tax (Table~\ref{tab:checklist_tax}, Figure~\ref{fig:checklist_tax}).} Comparing a hand-crafted engineering checklist (\texttt{textbook\_baseline}) against a 2-line minimal seed ($h_{0}$) reveals divergent family-level failure modes: across all four Claude Sonnet 5.5 replications ($r = 1, 1, 3, 2$), the checklist imposes a statistically significant \emph{Token Tax} of $+9.8\%$ to $+18.8\%$ (all exact paired permutation $p \le 0.0156$) alongside $+11.5\%$ to $+26.5\%$ longer duration. Conversely, across all four Gemini $n = 20$ tiers, the same checklist lowers tokens ($-8.6\%$ to $-20.6\%$) while consistently imposing a \emph{Latency Tax} of $+1.9\%$ to $+34.4\%$ (significant on Neon at $+9.1\%$, $p_{\mathrm{Holm}} = 0.0168$).
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Recursive Self-Improvement of Agent Harnesses.}
+Recent work investigates whether fixed-weight foundation models can iteratively improve their own surrounding agent harnesses. \citet{zhang2026rsibench} introduce \textsc{RSIBench} to evaluate whether frontier models can recursively refine coding and tool-use harnesses across multi-round evaluation loops under strict verifier boundaries. \citet{liu2026rsigalaxy} propose \textsc{RSI-Galaxy}, which evolves modular agent harnesses across diverse tool ecosystems and explores scaling and internalizing winning trajectories. Similarly, \citet{zhang2026obs2act} present \textsc{Obs2Act}, co-evolving reusable tools alongside task experience derived from structured execution feedback. Our study complements these frameworks by holding the benchmark and meta-loop minimal, transparent, and strictly split-isolated so that we can run a full 3-way causal surface ablation (workflow vs.\ rules vs.\ verification tool) and test zero-shot transfer across four capability tiers with Holm-Bonferroni family-wise error control.
+
+\paragraph{Constructive Steering for Tool-Using Agents.}
+When meta-agents receive only opaque rejection signals, they frequently repeat identical static validation violations across rounds. \citet{banerjee2026steergen} formalize this limitation in \textsc{SteerGen}, demonstrating that steering LLM agents with structured, forward-looking policy feedback---rather than merely flagging errors---substantially improves policy compliance. We adapt this principle in a controlled one-variable meta-harness A/B experiment: explicitly disclosing our static AST validator rules in the meta-prompt and providing a leak-guarded train-only \texttt{prior\_rounds} ledger eliminates repeated forbidden-import rejections and enables harness promotion.
+
+\paragraph{Quantitative Scaling Principles for Agent Systems.}
+\citet{kim2025scaling} advance a quantitative science of scaling agent systems, showing that coordination overhead, model capability, and task structure jointly determine whether additional scaffolding or multi-agent structure helps or degrades performance. Our four-tier capability ladder findings align directly with this perspective at the single-agent harness level: while turn-budget compression transfers universally across capability tiers, additional harness scaffolding (\texttt{prompt\_rules.md} and custom wrapper complexity) exhibits a consistent token overhead tax across all four tiers and fails to improve accuracy once base model capability approaches ceiling.
+
+\section{Methodology: \texttt{agy-rsi-lab v0.3}}
+\label{sec:methodology}
+
+\subsection{Frozen 44-Task Catalog and Balanced \texttt{hard\_v2} Taxonomy}
+\label{sec:tasks}
+
+\texttt{agy-rsi-lab v0.3} comprises 44 self-contained Python 3.11+ standard-library software engineering tasks spanning three suites (\texttt{standard}, \texttt{hard}, and \texttt{hard\_v2}) and four canonical engineering families: (1) \emph{Spec \& Edge Cases}, (2) \emph{CLI \& Final-State Invariants}, (3) \emph{Parsing, Hygiene \& Security}, and (4) \emph{Debugging \& Regression-Safe Refactor}. Every task ships with a starter workspace, a frozen \texttt{spec.md}, an authoritative reference solution, and an external grading script executed outside the agent's write boundary. Automated integrity verification (\texttt{rsilab verify-tasks --suite all}) confirms $44/44$ tasks satisfy dual invariants: every starter fails grading and every reference solution passes grading.
+
+The \texttt{standard} suite contains 16 tasks (8 train, 8 sealed held-out). Because frontier models rapidly saturate \texttt{standard} at $100\%$ accuracy, we constructed \texttt{hard} (8 train \texttt{ht01--ht08}, 8 sealed held-out \texttt{hh01--hh08}) featuring multi-file state machines, SQL/AST engines, three-way merge patches, and sandboxed template evaluators. To achieve stronger statistical power for causal ablation and multi-tier transfer, \texttt{hard\_v2} expands the sealed held-out split to $n = 20$ balanced tasks ($4 \text{ families} \times 5 \text{ tasks}$) by adding 12 strictly new tasks (\texttt{hh09--hh20}; full catalog in Appendix~\ref{app:tasks}). Crucially, \texttt{hh09--hh20} were authored \emph{after} the evolved harness $h_{\mathrm{r2}}$ was frozen during \texttt{hard} evolution, creating a clean temporal out-of-distribution (OOD) generalization split.
+
+\subsection{Locked 3-Surface Mutable Boundary}
+\label{sec:surfaces}
+
+Meta-evolution is restricted to exactly three mutable files inside a harness directory (\texttt{src/rsilab/harness.py}):
+\begin{itemize}
+  \item \texttt{coding\_session.md}: Execution workflow, turn/time budgeting, batching strategy, and stopping protocol.
+  \item \texttt{prompt\_rules.md}: Invariant engineering rules (stdlib-only discipline, edge-case hygiene, regression safety).
+  \item \texttt{tool\_wrapper.py}: Local Python verification helper injected into the task workspace.
+\end{itemize}
+
+Every candidate harness is validated prior to execution against four hard guards: (i) path-traversal rejection ensuring no files outside the three mutable surfaces (plus \texttt{meta.json}) exist; (ii) a strict $6{,}000$-character prompt bloat cap on \texttt{len(coding\_session.md) + len(prompt\_rules.md)}; (iii) static AST inspection of \texttt{tool\_wrapper.py} permitting Python 3.11+ standard-library imports only while blocking network/dynamic modules (including \texttt{urllib}, \texttt{http}, \texttt{socket}, \texttt{ssl}, \texttt{ctypes}, \texttt{builtins}, and \texttt{importlib}), disallowing \texttt{eval}/\texttt{exec}/\texttt{\_\_import\_\_}/\texttt{import\_module}, and forbidding \texttt{subprocess(..., shell=True)}; and (iv) \texttt{py\_compile} bytecode compilation.
+
+We compare evolved harnesses against two fixed baselines: \texttt{h0\_minimal} ($193$ prompt chars; two-line workflow, two-line rules, no-op marker wrapper) and \texttt{textbook\_baseline} ($1{,}533$ prompt chars; a hand-authored 6-step pre-finish spec audit checklist, 5 anchor invariant rules, and a 2.5\,KB unittest/syntax/hygiene wrapper).
+
+\subsection{Pareto Zero-Regression Gate and Causal Activation Tracking}
+\label{sec:gate}
+
+In \texttt{--gate-mode pareto}, a candidate harness is evaluated exclusively on the training split and accepted if and only if two conditions hold:
+\begin{enumerate}
+  \item \textbf{Zero-Regression Veto:} No task that previously scored $1.0$ under the incumbent harness may regress to $< 1.0$. Any single regression triggers unconditional rejection.
+  \item \textbf{Accuracy or Pareto Efficiency Dominance:} Either candidate mean train accuracy strictly exceeds the incumbent ($\Delta_{\text{acc}} > 0$), \emph{or} candidate accuracy matches the incumbent ($\Delta_{\text{acc}} \ge 0$) while reducing total train tokens or wall-clock duration by at least $15\%$ (\texttt{--min-efficiency-gain 0.15}). When train accuracy saturates at $100\%$, the evolver supplies a train-only \texttt{costliest\_tasks} leaderboard so evolution can continue optimizing efficiency.
+\end{enumerate}
+
+To guard against spurious attribution when \texttt{tool\_wrapper.py} is modified, each attempt exports an external temp-file path via \texttt{RSILAB\_WRAPPER\_MARKER}. Recording invocation outside the workspace yields exact per-attempt wrapper activation rates without polluting final-state workspace hygiene checks, and triggers a \texttt{possible\_non\_causal\_lift} warning if an edited wrapper is never invoked on newly passing tasks.
+
+\subsection{Constructive Steering and Split-Leakage Guards}
+\label{sec:steering}
+
+In our unsteered v0.2 baseline, Meta-AGY received only the current round's failure clusters without static AST rules or prior rejection reasons. In steered mode (v0.2b/v0.3), we add two strictly train-only mechanisms: (1) explicit disclosure of the forbidden wrapper imports, forbidden builtins, and \texttt{shell=False} constraint in \texttt{META\_STATIC\_PREFIX}; and (2) a bounded trailing window (\texttt{max\_prior\_rounds = 6}) of sanitized prior-round gate outcomes and validator errors (\texttt{prior\_rounds}). Hard split isolation is enforced programmatically by \texttt{assert\_train\_only()} and \texttt{assert\_prior\_rounds\_train\_only()}, which scan structured fields and serialized JSON with case-insensitive identifier-boundary regular expressions for every known held-out task ID and raise \texttt{ValueError} on any leak. Sealed held-out tasks are evaluated once after evolution finishes.
+
+\subsection{Non-Pseudoreplicated Statistical Protocol}
+\label{sec:stats}
+
+All statistical inferences operate strictly at the \emph{task level} ($n = 8$ on \texttt{hard}, $n = 20$ on \texttt{hard\_v2}), collapsing multiple repeats ($r > 1$) into per-task means before resampling so repeats are never treated as independent tasks. We report:
+\begin{itemize}
+  \item \textbf{95\% Bootstrap Confidence Intervals:} Percentile bootstrap ($B = 5{,}000$, deterministic seed 42) over task-level means.
+  \item \textbf{Paired Sign-Flip Permutation Tests:} Two-sided paired permutation tests on per-task differences using \texttt{math.fsum} with scale-aware tie tolerance ($\epsilon = \max(10^{-12}, 10^{-12}\sum |d_i|)$) to prevent floating-point order artifacts. For $n \le 12$, we enumerate all $2^n$ sign flips exactly ($2^8 = 256$, minimum achievable $p = 2/256 = 0.0078125$); for $n > 12$, we use $10{,}000$ deterministic Monte-Carlo permutations (minimum $p = 1/10{,}001 \approx 0.0001$).
+  \item \textbf{Effect Size and FWER Control:} Non-parametric Cliff's $\delta \in [-1, 1]$ alongside step-down Holm-Bonferroni adjusted $p$-values ($p_{\mathrm{Holm}}$) across candidate variants within each ablation family.
+\end{itemize}
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Models and Capability Ladder.}
+We evaluate five executors spanning two model families, with \texttt{gemini-4-neon-high} serving as the fixed meta-evolver across all evolution runs:
+\begin{itemize}
+  \item \textbf{Gemini 4-Tier Ladder:} \texttt{gemini-4-carbon-low} (fast/compact baseline tier where hard tasks exhibit substantial headroom), \texttt{gemini-helium-low} (ultra-fast mid-high tier), \texttt{gemini-4-hydrogen-low} (fast high-capability tier), and \texttt{gemini-4-neon-low} (flagship tier operating at $100\%$ accuracy on \texttt{hard\_v2}).
+  \item \textbf{Cross-Family Baseline:} \texttt{claude-sonnet-5-5-low}, used in two full evolution runs and two multi-repeat held-out baseline replications ($r = 3$ and $r = 2$).
+\end{itemize}
+
+\paragraph{Verified Headless CLI Contract and Latency Hygiene.}
+All runs execute via the sandboxed non-interactive Antigravity CLI (\texttt{agy}) with \texttt{--sandbox --disable-slash-commands --output-format json --model <m> --print-timeout <t>s -p <prompt>} (placing \texttt{-p} strictly last). During pre-flight driver verification, we discovered that \texttt{--mode accept-edits} silently fails to authorize workspace edits in headless execution; switching task execution to \texttt{--mode auto} and meta-evolution to read-only \texttt{--mode plan} resolved this failure mode. Task attempts use a $180\text{s}$ timeout (with outer process grace to $\approx 210\text{s}$), and meta-evolution uses a $240\text{s}$ timeout.
+
+\paragraph{Clean Token Accounting and Transparent Anomaly Disclosure.}
+Table totals and figures aggregate strictly clean, verified runs totaling \textbf{37,799,906 tokens}:
+\begin{itemize}
+  \item \textbf{5 Live Evolution Runs:} $11,517,461$ tokens (\texttt{live-2026-12-29}: $2.24\text{M}$; \texttt{l1-exp-gemini-hard}: $2.51\text{M}$; \texttt{l1-exp-claude-hard}: $1.53\text{M}$; \texttt{l1-steered-claude-hard}: $2.55\text{M}$; \texttt{l1-steered-gemini-hard}: $2.69\text{M}$).
+  \item \textbf{5 Clean Ablation \& Transfer Suites (504 runs):} $22,622,343$ tokens (\texttt{l1-ablation-gemini-hard}, $r=3$, 144 runs: $6.88\text{M}$; \texttt{l2-ablation-gemini-carbon-n20}, 120 runs: $6.43\text{M}$; \texttt{l2-transfer-gemini-hydrogen-n20}, 80 runs: $3.05\text{M}$; \texttt{l2-transfer-gemini-helium-n20}, 80 runs: $2.91\text{M}$; \texttt{l2-transfer-gemini-neon-n20}, 80 runs: $3.36\text{M}$).
+  \item \textbf{2 Clean Claude Partial Baselines (80 runs):} $3,660,102$ tokens (\texttt{claude\_r3\_partial}, $n=8, r=3$, 48 runs: $2.19\text{M}$; \texttt{claude\_r2\_partial}, $n=8, r=2$, 32 runs: $1.48\text{M}$).
+\end{itemize}
+
+Two operational anomalies occurred and are reported transparently rather than hidden. First, during Round 2 training evaluation of \texttt{l1-steered-gemini-hard}, macOS idle sleep temporarily suspended the host, inflating training wall-clock duration by $+338.8\%$ while leaving token counts ($-19.5\%$) and grading untouched; all subsequent ablations and ladder evaluations enforced \texttt{caffeinate -i}, confirmed by max single-attempt durations of $91.8\text{s}$--$209.9\text{s}$ across all 504 runs. Second, during Claude cross-family ablation runs, a rolling third-party usage limit interrupted execution after the clean \texttt{seed} and \texttt{textbook\_baseline} evaluations completed (48 runs at $r=3$ and 32 runs at $r=2$); we retain only those complete, paired clean baseline runs and defer full 6-variant Claude transfer of $h_{\mathrm{r2}}$ to future work when the third-party quota window allows.
+
+\section{Empirical Results}
+\label{sec:results}
+
+\subsection{Live Evolution and the One-Variable SteerGen A/B}
+\label{sec:res_evolution}
+
+Table~\ref{tab:evolution_steering} summarizes all five live evolution experiments. On the initial \texttt{standard} suite (\texttt{live-2026-12-29}), $h_{\mathrm{r1}}$ fixed the single training failure (\texttt{t08\_diff\_applier}, raising train accuracy from $87.5\%$ to $100\%$). Although all three harnesses scored $100.0\%$ ($8/8$) on sealed held-out tasks, exact held-out token and latency accounting shows that $h_{\mathrm{r1}}$ already delivered large efficiency gains: $35.0\text{k}$ tokens/task and $110.9\text{s}$/task, representing \textbf{$-39.5\%$ tokens / $-16.0\%$ duration vs.\ $h_{0}$} ($57.8\text{k}$ tokens, $132.0\text{s}$) and \textbf{$-42.2\%$ tokens / $-35.2\%$ duration vs.\ \texttt{textbook\_baseline}} ($60.5\text{k}$ tokens, $171.1\text{s}$).
+
+\begin{table}[t]
+\centering
+\caption{Live evolution runs and controlled one-variable SteerGen steering A/B on sealed held-out splits. Disclosing static AST constraints and train-only prior-round feedback raises proposal AST validity from $1/6$ to $5/6$ and unlocks promotion on Gemini Carbon ($h_{\mathrm{r2}}$).}
+\label{tab:evolution_steering}
+\input{tables/table1_evolution_steering.tex}
+\end{table}
+
+Moving to the harder \texttt{hard} suite exposed a striking failure mode in unsteered evolution. Across \texttt{l1-exp-gemini-hard} and \texttt{l1-exp-claude-hard} ($6$ meta-rounds total), \textbf{5 of 6 proposals failed static AST validation} for the exact same reason---importing \texttt{importlib} inside \texttt{tool\_wrapper.py} to probe whether \texttt{pytest} was installed---because Meta-AGY was neither told the forbidden-import list nor shown its prior rejection error. The single valid unsteered proposal (\texttt{l1-exp-gemini-hard} Round 2) improved two tasks (\texttt{ht02}, \texttt{ht04}) and cut train tokens by $-21.2\%$, but was vetoed by the Zero-Regression Gate after regressing \texttt{ht07\_accounting\_ledger}.
+
+Enabling constructive steering (AST rule disclosure + bounded train-only \texttt{prior\_rounds}) completely reversed validator attrition: AST validity jumped from \textbf{$1/6$ to $5/6$}, with \emph{zero} forbidden-import violations across both steered runs. On \texttt{l1-steered-claude-hard}, all $3/3$ proposals compiled cleanly, though none beat Claude's already-saturated $100\%$ train accuracy by the $15\%$ Pareto token/duration threshold. On \texttt{l1-steered-gemini-hard}, Rounds 1 and 2 were both promoted via accuracy dominance ($50.0\% \to 62.5\% \to 87.5\%$ train, zero regressions, $100\%$ wrapper activation), while Round 3 failed due to a headless \texttt{--mode plan} Bash tool denial (subsequently fixed via read-only prompt hardening and retry in v0.3). On sealed held-out \texttt{hard} tasks, the promoted harness $h_{\mathrm{r2}}$ lifted accuracy from $50.0\%$ to $75.0\%$ ($+25.0$pp vs.\ $h_{0}$, $+37.5$pp vs.\ \texttt{textbook\_baseline}) while cutting held-out tokens by $-33.4\%$ ($p = 0.0156$) and duration by $-30.6\%$ ($p = 0.0469$) vs.\ $h_{0}$.
+
+\subsection{Two Faces of the Human Checklist Tax}
+\label{sec:res_checklist}
+
+Table~\ref{tab:checklist_tax} and Figure~\ref{fig:checklist_tax} compare \texttt{textbook\_baseline} ($1{,}533$ chars of curated pre-finish checklists and invariant rules) against the minimal 2-line \texttt{seed} ($193$ chars) across 11 held-out evaluations spanning both model families.
+
+\begin{table}[t]
+\centering
+\caption{Two Faces of the Human Checklist Tax (\texttt{textbook\_baseline} minus \texttt{seed}/$h_{0}$ on sealed held-out tasks). On Claude Sonnet 5.5, all four replications exhibit a statistically significant Token Tax ($+9.8\%$ to $+18.8\%$). On Gemini's four $n = 20$ tiers, the same checklist lowers tokens but imposes a consistent Latency Tax ($+1.9\%$ to $+34.4\%$).}
+\label{tab:checklist_tax}
+\input{tables/table2_checklist_tax.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+% Convert figures/fig3_checklist_tax_two_faces.svg -> .pdf via rsvg-convert or Inkscape (see paper/README.md)
+\includegraphics[width=\linewidth]{figures/fig3_checklist_tax_two_faces}
+\caption{Two Faces of the Human Checklist Tax across all four Claude replications ($n=8$, $r \in \{1, 2, 3\}$) and all four Gemini $n=20$ capability tiers. Left: Token $\Delta\%$ vs.\ Duration $\Delta\%$ cleanly separates Claude's Double Tax regime (top-right quadrant) from Gemini's Latency Tax regime (top-left quadrant). Right: Per-run paired deltas with significance markers.}
+\label{fig:checklist_tax}
+\end{figure}
+
+The divergence across model families is stark and repeatable:
+\begin{itemize}
+  \item \textbf{Face 1 --- Claude Token Tax (Double Tax Regime):} Across all four independent Claude Sonnet 5.5 held-out evaluations ($r=1, 1, 3, 2$; $n=8$), \texttt{textbook\_baseline} consumes \textbf{$+9.8\%$ to $+18.8\%$ more tokens} than minimal \texttt{seed}, and every single replication is statistically significant under exact $2^8$ paired sign-flip permutation ($p = 0.0078, 0.0078, 0.0156, 0.0078$). Wall-clock duration also increases in all four runs ($+11.5\%$ to $+26.5\%$; $p = 0.0156$ at $r=3$), while accuracy gains are small and non-significant ($+0.0$pp to $+12.5$pp, all $p = 1.0$).
+  \item \textbf{Face 2 --- Gemini Latency Tax Regime:} Across all four Gemini $n = 20$ capability tiers, \texttt{textbook\_baseline} \emph{reduces} token usage ($-8.6\%$ on Neon to $-20.6\%$ on Helium, $p_{\mathrm{Holm}} = 0.0003$ on Helium and $0.0288$ on Hydrogen), yet \textbf{increases wall-clock latency at every single tier}: $+1.9\%$ on Carbon, $+8.1\%$ on Hydrogen, $+34.4\%$ on Helium ($p = 0.0248$, $p_{\mathrm{Holm}} = 0.0744$), and $+9.1\%$ on Neon ($p = 0.0084$, $p_{\mathrm{Holm}} = 0.0168$, $\delta = +0.285$). On $n=8$ Carbon runs, \texttt{textbook\_baseline} additionally degrades accuracy ($-12.5$pp to $-25.0$pp).
+\end{itemize}
+
+\subsection{6-Variant Causal Surface Ablation and OOD Generalization ($n = 20$)}
+\label{sec:res_ablation}
+
+To isolate \emph{which} evolved surface of $h_{\mathrm{r2}}$ drives its gains, we materialize three single-surface hybrids on top of \texttt{h0\_minimal}: \texttt{ablation\_tool\_only} (only $h_{\mathrm{r2}}$'s \texttt{tool\_wrapper.py}), \texttt{ablation\_rules\_only} (only $h_{\mathrm{r2}}$'s \texttt{prompt\_rules.md}), and \texttt{ablation\_session\_only} (only $h_{\mathrm{r2}}$'s \texttt{coding\_session.md}), and evaluate all six variants on the 20-task sealed \texttt{hard\_v2} held-out suite with \texttt{gemini-4-carbon-low} (120 clean runs). Results appear in Table~\ref{tab:causal_ablation_n20} and Figure~\ref{fig:causal_ablation}.
+
+\begin{table}[t]
+\centering
+\caption{Six-variant causal surface ablation on Gemini Carbon (\texttt{hard\_v2}, $n = 20$ sealed held-out, Panel A) and generalization split between legacy held-out tasks (\texttt{hh01--hh08}) and strictly out-of-distribution tasks (\texttt{hh09--hh20}) authored after $h_{\mathrm{r2}}$ was frozen (Panel B).}
+\label{tab:causal_ablation_n20}
+\input{tables/table3_causal_ablation_n20.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+% Convert figures/fig1_causal_ablation_n20.svg -> .pdf via rsvg-convert or Inkscape (see paper/README.md)
+\includegraphics[width=\linewidth]{figures/fig1_causal_ablation_n20}
+\caption{Six-variant causal surface ablation on \texttt{gemini-4-carbon-low} (\texttt{hard\_v2}, $n = 20$ held-out). Panel A: Held-out accuracy with 95\% bootstrap CIs and Holm-Bonferroni $p_{\mathrm{H}}$ vs.\ \texttt{seed}. Panel B: Mean tokens/task with percentage delta, $p_{\mathrm{H}}$, and Cliff's $\delta$. Panel C: Mean duration/task. \texttt{ablation\_session\_only} captures nearly the full accuracy lift ($+40.0$pp) and achieves the largest token ($-50.5\%$) and duration ($-33.2\%$) savings.}
+\label{fig:causal_ablation}
+\end{figure}
+
+Three findings stand out cleanly:
+\begin{enumerate}
+  \item \textbf{Session Protocol Is the Causal Engine:} \texttt{ablation\_session\_only} alone jumps from $45.0\%$ to $85.0\%$ accuracy ($+40.0$pp, $p_{\mathrm{Holm}} = 0.0308$, $\delta = +0.40$), halves token consumption from $69.7\text{k}$ to $34.5\text{k}$ tokens/task ($-50.5\%$ vs.\ \texttt{seed}, $p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.925$; $-41.3\%$ vs.\ \texttt{textbook\_baseline}, $p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.815$), and slashes mean duration from $177.0\text{s}$ to $118.2\text{s}$ ($-33.2\%$ vs.\ \texttt{seed}, $p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.695$). Full \texttt{evolved} ($h_{\mathrm{r2}}$) adds one additional solved task ($90.0\%$, $+45.0$pp, $p_{\mathrm{Holm}} = 0.0195$, $\delta = +0.45$) but consumes $+5.5\text{k}$ more tokens/task ($40.0\text{k}$, $-42.6\%$ vs.\ \texttt{seed}) and $+6.5\text{s}$ longer duration ($124.7\text{s}$, $-29.6\%$ vs.\ \texttt{seed}).
+  \item \textbf{Isolated Rules and Tooling Fail to Achieve Significance:} \texttt{ablation\_rules\_only} yields $45.0\%$ accuracy ($+0.0$pp, $p_{\mathrm{Holm}} = 1.0$) and slightly worsens duration ($+2.9\%$, $182.2\text{s}$). \texttt{ablation\_tool\_only} shows a modest, non-significant accuracy bump ($65.0\%$, $+20.0$pp, $p_{\mathrm{Holm}} = 0.6506$) and small efficiency shifts ($-12.6\%$ tokens, $p_{\mathrm{Holm}} = 0.2319$; $-4.0\%$ duration, $p_{\mathrm{Holm}} = 0.5945$).
+  \item \textbf{Strong Strictly Out-of-Distribution Generalization (Panel B):} Splitting \texttt{hard\_v2} into legacy held-out tasks (\texttt{hh01--hh08}, $n = 8$) versus strictly OOD tasks authored after $h_{\mathrm{r2}}$ was frozen (\texttt{hh09--hh20}, $n = 12$) rules out any implicit benchmark overfitting: both \texttt{ablation\_session\_only} and \texttt{evolved} solve \textbf{$11/12 = 91.7\%$} of \texttt{hh09--hh20} (versus $6/12 = 50.0\%$ for \texttt{seed}, $7/12 = 58.3\%$ for \texttt{textbook\_baseline}, $8/12 = 66.7\%$ for \texttt{tool\_only}, and $6/12 = 50.0\%$ for \texttt{rules\_only}), while cutting OOD tokens from $59.9\text{k}$ (\texttt{seed}) to $32.7\text{k}$ (\texttt{session\_only}) and $40.0\text{k}$ (\texttt{evolved}).
+\end{enumerate}
+
+\subsection{Zero-Shot Transfer Across the 4-Tier Gemini Capability Ladder}
+\label{sec:res_ladder}
+
+We transfer the Carbon-evolved harnesses (\texttt{ablation\_session\_only} and full \texttt{evolved} $h_{\mathrm{r2}}$) zero-shot without re-evolution to three stronger Gemini tiers---\texttt{gemini-helium-low}, \texttt{gemini-4-hydrogen-low}, and \texttt{gemini-4-neon-low}---and compare all four tiers side-by-side on \texttt{hard\_v2} ($n = 20$; Table~\ref{tab:four_tier_ladder} and Figure~\ref{fig:four_tier_ladder}).
+
+\begin{table}[t]
+\centering
+\caption{Zero-shot transfer across the four-tier Gemini capability ladder (\texttt{hard\_v2}, $n = 20$ sealed held-out, 4 variants per tier). Turn-budget compression (\texttt{Session Only}) yields Holm-significant token reductions across all four tiers and beats full \texttt{Evolved} ($h_{\mathrm{r2}}$) on tokens at every tier.}
+\label{tab:four_tier_ladder}
+\input{tables/table4_four_tier_ladder.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+% Convert figures/fig2_four_tier_ladder.svg -> .pdf via rsvg-convert or Inkscape (see paper/README.md)
+\includegraphics[width=\linewidth]{figures/fig2_four_tier_ladder}
+\caption{Four-tier Gemini capability ladder transfer (\texttt{hard\_v2}, $n = 20$ held-out). Panel A: Mean tokens/task with 95\% bootstrap CIs; purple brackets highlight the Scaffolding Overhead Paradox (\texttt{Evolved} minus \texttt{Session Only}: $+5.5\text{k}$, $+0.8\text{k}$, $+2.1\text{k}$, and $+2.9\text{k}$ tokens/task across Carbon, Helium, Hydrogen, and Neon). Panel B: Mean wall-clock duration/task.}
+\label{fig:four_tier_ladder}
+\end{figure}
+
+The four-tier ladder reveals two remarkably consistent scaling laws:
+\begin{enumerate}
+  \item \textbf{Universal Turn-Budget Compression:} Even when base accuracy is already high ($85\%$ Helium, $95\%$ Hydrogen, $100\%$ Neon), \texttt{ablation\_session\_only} cuts tokens sharply and significantly at \emph{every single tier}: $-50.5\%$ on Carbon ($p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.925$), $-34.9\%$ on Helium ($p_{\mathrm{Holm}} = 0.0003$, $\delta = -0.845$), $-38.7\%$ on Hydrogen ($p_{\mathrm{Holm}} = 0.0003$, $\delta = -0.800$), and $-31.6\%$ on Neon ($p_{\mathrm{Holm}} = 0.0003$, $\delta = -0.735$). Against \texttt{textbook\_baseline}, \texttt{session\_only} remains significantly cheaper on tokens ($-18.0\%$ to $-41.3\%$, all $p_{\mathrm{Holm}} \le 0.0216$) and dramatically faster on wall-clock latency ($-19.2\%$ to $-34.5\%$, all $p_{\mathrm{Holm}} \le 0.0060$).
+  \item \textbf{Universal Scaffolding Overhead Paradox:} Across \emph{all four tiers}, the lean \texttt{ablation\_session\_only} variant uses strictly fewer tokens than full \texttt{evolved} $h_{\mathrm{r2}}$ ($34.5\text{k}$ vs.\ $40.0\text{k}$ on Carbon; $30.4\text{k}$ vs.\ $31.2\text{k}$ on Helium; $30.3\text{k}$ vs.\ $32.4\text{k}$ on Hydrogen; $34.4\text{k}$ vs.\ $37.3\text{k}$ on Neon) and is also faster in wall-clock time on three of four tiers (Carbon, Helium, Neon; Hydrogen is $38.4\text{s}$ vs.\ $36.8\text{s}$). On Neon ($100\%$ across all variants) and Helium ($95\%$ for both), the extra rules and wrapper code deliver zero accuracy benefit. Only on Carbon ($90\%$ vs.\ $85\%$) and Hydrogen ($95\%$ vs.\ $90\%$) does full $h_{\mathrm{r2}}$ resolve one additional task, well within sampling noise ($p_{\mathrm{Holm}} = 1.0$ on Hydrogen).
+\end{enumerate}
+
+\subsection{Multi-Repeat Variance Replication ($r = 3$, 144 Runs)}
+\label{sec:res_replication}
+
+To confirm that single-repeat ($r = 1$) patterns at $n = 20$ are not artifacts of stochastic sampling variance, Table~\ref{tab:r3_replication} reports our earlier $r = 3$ replication ($6 \text{ variants} \times 8 \text{ tasks} \times 3 \text{ repeats} = 144$ clean runs) on \texttt{gemini-4-carbon-low} over \texttt{hard} (\texttt{hh01--hh08}). Every directional finding reproduces cleanly: \texttt{ablation\_session\_only} and \texttt{evolved} tie at the top accuracy of $75.0\%$ ($+33.3$pp vs.\ \texttt{seed} at $41.7\%$, $p = 0.0625$; $+45.8$pp vs.\ \texttt{textbook\_baseline} at $29.2\%$, $p = 0.0312$), while \texttt{session\_only} again records the lowest token consumption ($36.7\text{k}$, $-35.8\%$ vs.\ \texttt{seed}, $p = 0.0078$) ahead of full \texttt{evolved} ($38.6\text{k}$, $-32.5\%$, $p = 0.0078$).
+
+\begin{table}[t]
+\centering
+\caption{Multi-repeat variance replication (\texttt{l1-ablation-gemini-hard}, \texttt{gemini-4-carbon-low}, $n = 8$ held-out, $r = 3$ repeats = 144 runs). Exact $2^8$ task-level paired permutation $p$-values confirm directional stability and the Scaffolding Overhead Paradox (\texttt{Session Only} $36.7\text{k}$ vs.\ \texttt{Evolved} $38.6\text{k}$ tokens/task).}
+\label{tab:r3_replication}
+\input{tables/table5_r3_replication.tex}
+\end{table}
+
+\section{Mechanistic Analysis}
+\label{sec:mechanism}
+
+\subsection{Why Turn-Budget Compression Beats Sequential Checklists}
+\label{sec:mech_turnbudget}
+
+Inspecting the verbatim evolved \texttt{coding\_session.md} (Appendix~\ref{app:hr2}) reveals why this single 2.7\,KB file causes a $+40.0$pp accuracy leap on Gemini Carbon while halving tokens across all tiers. Unlike \texttt{textbook\_baseline}, which prescribes a 6-step sequential verification workflow (read spec, inspect files, implement, exercise edge cases, run wrapper, re-check spec item-by-item), $h_{\mathrm{r2}}$'s \texttt{coding\_session.md} imposes four interlocking structural constraints:
+\begin{enumerate}
+  \item \textbf{Explicit Turn Ceiling:} \emph{``Target 4--6 tool turns total (never exceed 8 turns). Every extra sequential turn risks timeout and multiplies token cost.''}
+  \item \textbf{Batched Parallel Intake and Editing:} Forces single-turn intake (reading \texttt{spec.md} and workspace files in parallel, never re-reading loaded files) and single-pass multi-file writes instead of piecemeal micro-edits.
+  \item \textbf{In-Process One-Shot Verification:} Directs the executor to combine all edge-case assertions into a single compact $<60$-line script calling APIs and CLI \texttt{main(argv)} in-process rather than spawning dozens of sequential subprocesses.
+  \item \textbf{Immediate Stop-When-Green Gate:} Eliminates post-pass ``polish loops'' and redundant re-verification turns.
+\end{enumerate}
+
+Because every agent turn re-attends to the growing conversation prefix, cutting an episode from 12--18 exploratory turns down to 4--6 batched turns compresses total input tokens super-linearly and rescues timeout-bound Carbon executions ($44$ total timeouts across the 120-run Carbon ablation fell predominantly on \texttt{seed}, \texttt{textbook}, \texttt{tool\_only}, and \texttt{rules\_only}) so they finish cleanly inside the $180\text{s}$ budget.
+
+\subsection{Explaining the Two Faces of the Human Checklist Tax}
+\label{sec:mech_tax}
+
+Why does the identical \texttt{textbook\_baseline} harness produce a $+9.8\%$ to $+18.8\%$ \emph{Token Tax} on Claude Sonnet 5.5 but a $+1.9\%$ to $+34.4\%$ \emph{Latency Tax} (with negative token deltas) on Gemini? Two distinct interaction mechanisms explain the sign flip:
+\begin{itemize}
+  \item \textbf{On Claude Sonnet 5.5:} Minimal \texttt{seed} already operates near ceiling accuracy ($87.5\%$--$100\%$) in compact, direct trajectories ($40.8\text{k}$--$42.6\text{k}$ tokens, $49\text{s}$--$54\text{s}$). Adding \texttt{textbook\_baseline}'s 6-step audit protocol induces faithful compliance: Claude executes extra verification scripts, inspects edge cases more verbosely, and re-checks \texttt{spec.md} item-by-item, monotonically inflating both prompt/completion tokens ($+9.8\%$ to $+18.8\%$) and wall-clock time ($+11.5\%$ to $+26.5\%$).
+  \item \textbf{On Gemini:} Under minimal \texttt{seed}, Gemini frequently explores workspace files unsystematically and runs high-token iterative repair loops (especially on Carbon, $69.7\text{k}$ tokens, and Neon, $50.4\text{k}$ tokens). \texttt{textbook\_baseline} slightly curbs unfocused token burn ($-8.6\%$ to $-20.6\%$), \emph{but} its sequential 6-step checklist and mandatory \texttt{tool\_wrapper.py} invocation ($100\%$ wrapper rate on Helium, Hydrogen, and Neon vs.\ $40\%$--$45\%$ under \texttt{seed} on Helium/Hydrogen) serialize extra tool round-trips and test-subprocess startups. On ultra-fast tiers like Helium ($37.9\text{s}$ seed baseline), those extra sequential round-trips inflate wall-clock latency by $+34.4\%$ ($50.9\text{s}$). Only explicit \emph{turn-budget compression} (\texttt{session\_only}) cuts both tokens and round-trip latency simultaneously.
+\end{itemize}
+
+\subsection{The Scaffolding Overhead Paradox}
+\label{sec:mech_paradox}
+
+A striking implication of our four-tier ladder is that \textbf{evolving all three harness surfaces together overshoots the token-optimal frontier}. Compared to \texttt{ablation\_session\_only} ($2,715$ prompt chars), full $h_{\mathrm{r2}}$ adds $1,871$ characters of \texttt{prompt\_rules.md} ($4,586$ total prompt chars) plus a richer \texttt{tool\_wrapper.py} CLI. Even with high prompt-cache hit rates ($83\%$--$85\%$), those additional tokens are billed on every turn and encourage slightly longer verification invocations, adding $+0.8\text{k}$ to $+5.5\text{k}$ tokens/task at all four tiers. Consequently, in post-evolution deployment---especially when transferring a harness upward to stronger models (Helium, Hydrogen, Neon)---pruning non-essential rule and wrapper scaffolding via causal ablation yields a strictly better Pareto operating point than deploying the monolithic evolved bundle.
+
+\section{Threats to Validity and Limitations}
+\label{sec:limitations}
+
+We highlight six concrete limitations to scope our claims accurately:
+\begin{enumerate}
+  \item \textbf{Single-Repeat Ladder vs.\ Multi-Repeat Replication:} The four-tier $n = 20$ ladder uses $r = 1$ per task ($360$ clean runs across Carbon, Helium, Hydrogen, and Neon) to stay within compute budgets, which increases per-task variance on binary accuracy (e.g., a 1-task difference on Hydrogen between $90\%$ and $95\%$). We mitigate this via Holm-Bonferroni FWER adjustment, Cliff's $\delta$, and the 144-run $r = 3$ Carbon replication (Table~\ref{tab:r3_replication}), which reproduces every directional conclusion.
+  \item \textbf{Closed-Weight Checkpoint Drift:} All live experiments call hosted Antigravity (\texttt{agy}) endpoints. Although all runs completed within a tight 48-hour window (December 29--30, 2026) under identical CLI flags and pinned commit \texttt{d332db3}, silent upstream serving updates cannot be ruled out for closed-weight models.
+  \item \textbf{Custom Python Stdlib Benchmark vs.\ Multi-Language Public Suites:} Our 44-task catalog tests self-contained Python 3.11+ standard-library engineering (parsers, CLIs, storage engines, security guards, refactors). While this eliminates flaky third-party dependency installs and enables exact final-state verification, large multi-repository benchmarks (e.g., multi-language web stacks or external CI suites) may assign greater causal weight to specialized tool wrappers.
+  \item \textbf{Incomplete Cross-Family Transfer of $h_{\mathrm{r2}}$ to Claude:} A rolling third-party usage limit halted Claude runs after clean \texttt{seed} and \texttt{textbook\_baseline} replications completed ($48$ runs at $r=3$ and $32$ runs at $r=2$). While this yields four clean replications establishing the Claude Token Tax, verifying whether Gemini-evolved \texttt{session\_only} transfers token savings to Claude remains open for follow-up evaluation.
+  \item \textbf{Round 2 macOS Sleep Anomaly:} As disclosed in Section~\ref{sec:setup}, host sleep inflated training duration ($+338.8\%$) during Round 2 of \texttt{l1-steered-gemini-hard} before \texttt{caffeinate -i} was enforced on all subsequent runs. Because Round 2 promoted via accuracy dominance ($+25.0$pp, zero regressions, $-19.5\%$ tokens) and all held-out ablations ran awake under \texttt{caffeinate -i}, no held-out metric is affected.
+  \item \textbf{Round 3 Read-Only Mode Tool Denial:} In \texttt{l1-steered-gemini-hard} Round 3, Meta-AGY attempted a Bash call under \texttt{--mode plan}, triggering an auto-denial error. In \texttt{agy-rsi-lab v0.3}, we hardened \texttt{META\_STATIC\_PREFIX} with explicit read-only instructions and added one bounded retry on \texttt{denied\_actions}, preventing recurrence in future campaigns.
+\end{enumerate}
+
+\section{Conclusion and Reproducibility}
+\label{sec:conclusion}
+
+Across 37.80M clean tokens, five models, and 44 frozen software engineering tasks, our controlled study yields an actionable recipe for practical coding-agent harnesses. First, constructive meta-steering---disclosing static validator contracts and leak-guarded prior-round history---is essential to prevent meta-evolvers from thrashing on repeated static errors. Second, \textbf{Turn-Budget Compression} inside \texttt{coding\_session.md} is the dominant causal mechanism: alone, it lifts Gemini Carbon accuracy by $+40.0$pp ($p_{\mathrm{Holm}} = 0.0308$), solves $11/12 = 91.7\%$ of strictly out-of-distribution tasks, and cuts token usage by $-31.6\%$ to $-50.5\%$ across all four Gemini capability tiers ($p_{\mathrm{Holm}} \le 0.0005$). Third, practitioners should beware both the \emph{Two Faces of the Human Checklist Tax} (Token Tax on Claude, Latency Tax on Gemini) and the \emph{Scaffolding Overhead Paradox} (monolithic evolved harnesses pay a persistent $+0.8\text{k}$--$5.5\text{k}$ token/task tax over lean session-only transfer). Post-evolution causal pruning is therefore not merely an analytical tool---it is a direct efficiency multiplier.
+
+All code, 44 task specifications, verifiers, statistical tests, and figure/table generators are implemented in pure Python 3.11+ standard library at commit \texttt{d332db39f48540272bda91d4071fb3f0d6c36b42} (exact reproduction commands in Appendix~\ref{app:repro}).
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\clearpage
+\appendix
+
+\section{Complete 44-Task Catalog Overview}
+\label{app:tasks}
+
+Table~\ref{tab:task_catalog} enumerates all 44 frozen Python 3.11+ standard-library tasks in \texttt{agy-rsi-lab v0.3}, organized by suite, split, and engineering family. All 44 tasks pass dual starter-fail / reference-pass verification via \texttt{rsilab verify-tasks --suite all}.
+
+\begin{table}[h]
+\centering
+\caption{Complete 44-task catalog in \texttt{agy-rsi-lab v0.3} across \texttt{standard} (16 tasks), \texttt{hard} (16 tasks), and \texttt{hard\_v2} ($8$ \texttt{hard\_train} $+$ $20$ sealed held-out = $4 \times 5$ balanced families). Tasks \texttt{hh09--hh20} form the strictly out-of-distribution generalization split authored after $h_{\mathrm{r2}}$ was frozen.}
+\label{tab:task_catalog}
+\resizebox{\linewidth}{!}{\begin{tabular}{llll}
+\toprule
+Suite / Split & Family & Task IDs & Count \\
+\midrule
+\texttt{standard} / train & Spec \& Edge Cases & \texttt{t01\_semver\_sorter}, \texttt{t02\_cron\_next} & 2 \\
+\texttt{standard} / train & CLI \& Final-State & \texttt{t03\_atomic\_ledger}, \texttt{t04\_json\_patch\_cli} & 2 \\
+\texttt{standard} / train & Parsing \& Security & \texttt{t05\_safe\_html\_json}, \texttt{t06\_rate\_limiter} & 2 \\
+\texttt{standard} / train & Debug \& Refactor & \texttt{t07\_dag\_scheduler}, \texttt{t08\_diff\_applier} & 2 \\
+\midrule
+\texttt{standard} / heldout & Spec \& Edge Cases & \texttt{h01\_rrule\_expander}, \texttt{h02\_ini\_roundtrip} & 2 \\
+\texttt{standard} / heldout & CLI \& Final-State & \texttt{h03\_sqlite\_migrator}, \texttt{h04\_csv\_pipeline} & 2 \\
+\texttt{standard} / heldout & Parsing \& Security & \texttt{h05\_url\_canonicalizer}, \texttt{h06\_log\_redactor} & 2 \\
+\texttt{standard} / heldout & Debug \& Refactor & \texttt{h07\_expr\_eval}, \texttt{h08\_cache\_lru\_ttl} & 2 \\
+\midrule
+\texttt{hard} / train & CLI \& Final-State & \texttt{ht01\_mini\_vcs}, \texttt{ht05\_wal\_kvstore} & 2 \\
+\texttt{hard} / train & Debug \& Refactor & \texttt{ht02\_mini\_orm}, \texttt{ht06\_job\_queue} & 2 \\
+\texttt{hard} / train & Spec \& Edge Cases & \texttt{ht03\_toml\_subset}, \texttt{ht07\_accounting\_ledger} & 2 \\
+\texttt{hard} / train & Parsing \& Security & \texttt{ht04\_glob\_gitignore}, \texttt{ht08\_semver\_resolver} & 2 \\
+\midrule
+\texttt{hard} / heldout & CLI \& Final-State & \texttt{hh01\_mini\_buildsys}, \texttt{hh05\_patch\_3way} & 2 \\
+\texttt{hard} / heldout & Debug \& Refactor & \texttt{hh03\_csv\_sql\_engine}, \texttt{hh08\_event\_sourcing} & 2 \\
+\texttt{hard} / heldout & Spec \& Edge Cases & \texttt{hh02\_mini\_http\_router}, \texttt{hh07\_calendar\_tz} & 2 \\
+\texttt{hard} / heldout & Parsing \& Security & \texttt{hh04\_markdown\_ast}, \texttt{hh06\_template\_sandbox} & 2 \\
+\midrule
+\texttt{hard\_v2} / OOD heldout & CLI \& Final-State & \texttt{hh09\_backup\_snapshot}, \texttt{hh10\_task\_runner\_dag}, \texttt{hh11\_env\_secret\_vault} & 3 \\
+\texttt{hard\_v2} / OOD heldout & Debug \& Refactor & \texttt{hh12\_btree\_index}, \texttt{hh13\_circuit\_breaker}, \texttt{hh14\_graph\_shortest\_path} & 3 \\
+\texttt{hard\_v2} / OOD heldout & Spec \& Edge Cases & \texttt{hh15\_cron\_tz\_scheduler}, \texttt{hh16\_decimal\_invoice}, \texttt{hh17\_rate\_quota\_engine} & 3 \\
+\texttt{hard\_v2} / OOD heldout & Parsing \& Security & \texttt{hh18\_safe\_yaml\_subset}, \texttt{hh19\_url\_policy\_guard}, \texttt{hh20\_tar\_extract\_guard} & 3 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Verbatim Evolved \texttt{h\_r2/coding\_session.md}}
+\label{app:hr2}
+
+Below is the exact text of \texttt{coding\_session.md} promoted in Round 2 of \texttt{l1-steered-gemini-hard} ($h_{\mathrm{r2}}$), which alone constitutes the \texttt{ablation\_session\_only} surface that drives our primary causal ablation and four-tier transfer results:
+
+\begin{quote}
+\ttfamily\footnotesize\raggedright
+\# Execution Workflow (Fast, Spec-Exact, Low-Turn)\\[4pt]
+Target **4-6 tool turns total** (never exceed 8 turns). Every extra sequential turn risks timeout and multiplies token cost.\\[6pt]
+\#\# 1. Single-Turn Intake (Turn 1)\\
+- In ONE parallel turn, list the workspace and read `spec.md` plus all relevant source and test files.\\
+- Extract hard contracts mentally before coding (do NOT restate `spec.md` or write long prose plans):\\
+\quad - Public APIs: exact module/class/function names, signatures, defaults, return shapes, exceptions.\\
+\quad - CLI: subcommands, flags, exit codes, stdout vs stderr, exact formatting/ordering.\\
+\quad - State/persistence: paths, format, atomicity, idempotency, empty/corrupt-state handling.\\
+\quad - Edge cases, malformed/adversarial inputs, and regression invariants.\\
+- Never re-read files already in context.\\[6pt]
+\#\# 2. Complete First-Pass Implementation (1-2 turns)\\
+- Write or edit all needed files together in ONE parallel turn (at most 2 turns for complex refactors); avoid piecemeal micro-edits.\\
+- Design parsers, matchers, state machines, and CLIs cleanly up front so edge cases pass on the first try.\\
+- Keep code concise and strictly scoped to `spec.md`: no speculative abstractions, dead code, or verbose comments.\\
+- When debugging/refactoring, trace all callers and state transitions first, then apply all fixes together.\\[6pt]
+\#\# 3. One-Shot Verification via `tool\_wrapper.py` (1-2 turns)\\
+- Route ALL verification through `tool\_wrapper.py` (using the session's wrapper path, or `python3 -B tool\_wrapper.py` if local). Never run separate ad-hoc `python3`/`pytest`/`unittest` commands.\\
+- Run ONE combined command:\\
+\quad - `python3 -B <wrapper> -c "<assertions>"` --- checks syntax, runs existing tests, runs your spec edge-case checks, and audits workspace hygiene in ONE turn.\\
+\quad - Use `python3 -B <wrapper>` alone if existing tests already cover all requirements.\\
+- Keep `-c` scripts compact (< 60 lines), fast (< 3s), and isolated in `tempfile.TemporaryDirectory()`:\\
+\quad - Combine ALL edge-case checks into ONE script instead of running many separate commands.\\
+\quad - Call APIs and CLI `main(argv)` in-process (capturing stdout/stderr) rather than spawning many slow `subprocess` calls; use at most 1-2 subprocess smoke checks.\\
+\quad - Only add/edit test files if `spec.md` requires them.\\
+- On failure, fix ALL reported issues in ONE edit pass, then re-run `<wrapper>` once.\\[6pt]
+\#\# 4. Stop Immediately When Green\\
+- Confirm zero stray/temp files, `\_\_pycache\_\_`, `.pyc`, or `.pytest\_cache` remain.\\
+- Once `<wrapper>` reports `ok` with `hygiene=clean` and edge cases pass, stop immediately---no polish loops or redundant re-runs.\\
+- Reply in 2-4 concise lines.
+\end{quote}
+
+\section{Reproducibility CLI Commands (\texttt{d332db3})}
+\label{app:repro}
+
+All experiments, integrity checks, and publication artifacts can be reproduced from commit \texttt{d332db39f48540272bda91d4071fb3f0d6c36b42} using Python 3.11+ standard library only (\texttt{dependencies = []}):
+
+\begin{quote}
+\ttfamily\footnotesize\raggedright
+\# 1. Verify all 44 frozen tasks (starters fail, references pass) and unit/E2E tests\\
+PYTHONPATH=src python3 -m rsilab verify-tasks --suite all\\
+PYTHONPATH=src python3 -m unittest discover -s tests -v\\[6pt]
+\# 2. Steered Pareto evolution on the hard suite (Gemini Carbon + Meta Neon)\\
+caffeinate -i env PYTHONPATH=src python3 -m rsilab evolve \textbackslash\\
+\quad --driver agy --suite hard --gate-mode pareto --min-efficiency-gain 0.15 \textbackslash\\
+\quad --exec-model gemini-4-carbon-low --meta-model gemini-4-neon-high \textbackslash\\
+\quad --rounds 3 --repeats 1 --parallel 4 --task-timeout 180 --meta-timeout 240 \textbackslash\\
+\quad --out runs/l1-steered-gemini-hard\\[6pt]
+\# 3. Six-variant causal surface ablation on hard\_v2 (n = 20, Gemini Carbon)\\
+caffeinate -i env PYTHONPATH=src python3 -m rsilab ablate \textbackslash\\
+\quad --seed-harness harnesses/h0\_minimal \textbackslash\\
+\quad --evolved-harness runs/l1-steered-gemini-hard/h\_final \textbackslash\\
+\quad --textbook-harness harnesses/textbook\_baseline \textbackslash\\
+\quad --suite hard\_v2 --split heldout --driver agy \textbackslash\\
+\quad --exec-model gemini-4-carbon-low --repeats 1 --parallel 5 --task-timeout 180 \textbackslash\\
+\quad --out runs/l2-ablation-gemini-carbon-n20\\[6pt]
+\# 4. Four-tier zero-shot transfer (repeat with gemini-helium-low, gemini-4-hydrogen-low, gemini-4-neon-low)\\
+caffeinate -i env PYTHONPATH=src python3 -m rsilab ablate \textbackslash\\
+\quad --seed-harness harnesses/h0\_minimal \textbackslash\\
+\quad --evolved-harness runs/l1-steered-gemini-hard/h\_final \textbackslash\\
+\quad --textbook-harness harnesses/textbook\_baseline \textbackslash\\
+\quad --suite hard\_v2 --split heldout --driver agy \textbackslash\\
+\quad --variants seed,textbook\_baseline,ablation\_session\_only,evolved \textbackslash\\
+\quad --exec-model gemini-4-neon-low --repeats 1 --parallel 5 --task-timeout 180 \textbackslash\\
+\quad --out runs/l2-transfer-gemini-neon-n20\\[6pt]
+\# 5. Regenerate paper figures, booktabs tables, and run static LaTeX validation\\
+python3 scripts/generate\_paper\_figures.py --digest /path/to/all\_metrics\_digest.json --out-dir paper/figures\\
+python3 scripts/generate\_paper\_tables.py --digest /path/to/all\_metrics\_digest.json --out-dir paper/tables\\
+python3 scripts/validate\_latex.py paper/main.tex --bib paper/refs.bib
+\end{quote}
+
+\end{document}
