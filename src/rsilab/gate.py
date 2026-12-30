@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 import json
+import re
 from typing import Any
 
 from rsilab.harness import validate_harness_files
@@ -51,17 +52,26 @@ def assert_prior_rounds_train_only(
     heldout_tokens = sorted(hid for hid in known_heldout_ids if isinstance(hid, str) and hid)
     if not heldout_tokens:
         return
+    patterns: list[tuple[str, re.Pattern[str]]] = [
+        (
+            hid,
+            re.compile(r"(?<![A-Za-z0-9_])" + re.escape(hid) + r"(?![A-Za-z0-9_])", re.IGNORECASE),
+        )
+        for hid in heldout_tokens
+    ]
     for item in prior_rounds:
         for field_name in ("regressed_tasks", "improved_tasks"):
             vals = item.get(field_name) or []
             for tid in vals:
-                if tid in known_heldout_ids:
-                    raise ValueError(
-                        f"Split isolation violation: held-out task_id '{tid}' leaked into prior_rounds.{field_name}"
-                    )
+                tid_str = str(tid)
+                for hid, pat in patterns:
+                    if pat.search(tid_str):
+                        raise ValueError(
+                            f"Split isolation violation: held-out task_id '{hid}' leaked into prior_rounds.{field_name}"
+                        )
         serialized = json.dumps(item, sort_keys=True)
-        for hid in heldout_tokens:
-            if hid in serialized:
+        for hid, pat in patterns:
+            if pat.search(serialized):
                 raise ValueError(
                     f"Split isolation violation: held-out task_id '{hid}' leaked into prior_rounds payload"
                 )

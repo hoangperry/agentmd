@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,8 @@ from rsilab.models import AttemptResult, HarnessSnapshot
 from rsilab.report import overall_mean, per_task_metric_vectors
 from rsilab.stats import (
     bootstrap_ci,
+    cliffs_delta,
+    holm_bonferroni,
     paired_bootstrap_diff_ci,
     paired_permutation_pvalue,
 )
@@ -28,6 +31,34 @@ ABLATION_ORDER: tuple[str, ...] = (
     "ablation_rules_only",
     "evolved",
 )
+
+_ABLATION_SET: frozenset[str] = frozenset(ABLATION_ORDER)
+_METRICS: tuple[str, ...] = ("accuracy", "total_tokens", "duration_seconds")
+
+
+def parse_variants_arg(raw: str | Sequence[str] | None) -> tuple[str, ...]:
+    """Parse and validate a requested subset of ablation variants in canonical order."""
+    if raw is None:
+        return ABLATION_ORDER
+    if isinstance(raw, str):
+        tokens = [tok.strip() for tok in raw.split(",") if tok.strip()]
+    else:
+        tokens = [str(tok).strip() for tok in raw if str(tok).strip()]
+
+    if not tokens:
+        raise ValueError(
+            f"At least one variant must be specified; valid choices: {', '.join(ABLATION_ORDER)}"
+        )
+
+    invalid = [tok for tok in tokens if tok not in _ABLATION_SET]
+    if invalid:
+        raise ValueError(
+            f"Invalid ablation variant(s): {', '.join(invalid)}; "
+            f"valid choices: {', '.join(ABLATION_ORDER)}"
+        )
+
+    requested = set(tokens)
+    return tuple(k for k in ABLATION_ORDER if k in requested)
 
 
 def materialize_ablation_harnesses(
@@ -102,16 +133,69 @@ def _compare_pair(
         "token_delta_pct": _pct_delta(cand_totals["total_tokens"], base_totals["total_tokens"]),
         "duration_delta_pct": _pct_delta(cand_totals["duration_seconds"], base_totals["duration_seconds"]),
     }
-    for metric in ("accuracy", "total_tokens", "duration_seconds"):
+    for metric in _METRICS:
+        p_val = paired_permutation_pvalue(cand_vec[metric], base_vec[metric])
         out[metric] = {
             "diff_ci": paired_bootstrap_diff_ci(cand_vec[metric], base_vec[metric]),
-            "p_value": paired_permutation_pvalue(cand_vec[metric], base_vec[metric]),
+            "p_value": p_val,
+            "p_holm": p_val,
+            "cliffs_delta": cliffs_delta(cand_vec[metric], base_vec[metric]),
         }
     return out
 
 
+def _apply_holm_correction(
+    variants_summary: dict[str, dict[str, Any]],
+    selected: Sequence[str],
+    *,
+    baseline_key: str,
+    comp_field: str,
+) -> None:
+    """Apply Holm-Bonferroni FWER adjustment across non-baseline comparisons for each metric."""
+    if baseline_key not in variants_summary:
+        return
+    compared_keys = [
+        k for k in selected if k != baseline_key and variants_summary[k].get(comp_field) is not None
+    ]
+    if baseline_key in variants_summary and variants_summary[baseline_key].get(comp_field) is not None:
+        for metric in _METRICS:
+            variants_summary[baseline_key][comp_field][metric]["p_holm"] = 1.0
+    if not compared_keys:
+        return
+    for metric in _METRICS:
+        raw_ps = [
+            float(variants_summary[k][comp_field][metric]["p_value"])
+            for k in compared_keys
+        ]
+        adj_ps = holm_bonferroni(raw_ps)
+        for k, adj_p in zip(compared_keys, adj_ps):
+            variants_summary[k][comp_field][metric]["p_holm"] = adj_p
+
+
+def _fmt_comp_pp(comp: dict[str, Any] | None) -> str:
+    if not comp:
+        return "n/a"
+    m = comp["accuracy"]
+    return (
+        f"{comp['accuracy_delta_pp']:+.1f}pp "
+        f"(p={m['p_value']:.4f}, p_holm={m.get('p_holm', m['p_value']):.4f}, d={m.get('cliffs_delta', 0.0):+.2f})"
+    )
+
+
+def _fmt_comp_pct(comp: dict[str, Any] | None, delta_key: str, metric_key: str) -> str:
+    if not comp:
+        return "n/a"
+    m = comp[metric_key]
+    return (
+        f"{comp[delta_key]:+.1f}% "
+        f"(p={m['p_value']:.4f}, p_holm={m.get('p_holm', m['p_value']):.4f}, d={m.get('cliffs_delta', 0.0):+.2f})"
+    )
+
+
 def render_ablation_markdown(summary: dict[str, Any]) -> str:
-    """Render 3-way causal ablation report as Markdown."""
+    """Render causal ablation report as Markdown."""
+    variants = summary["variants"]
+    ordered_keys = [k for k in ABLATION_ORDER if k in variants]
     lines = [
         f"# 3-Way Causal Ablation Report: `{summary['ablation_id']}`",
         "",
@@ -119,30 +203,31 @@ def render_ablation_markdown(summary: dict[str, Any]) -> str:
         f"- **Created:** `{summary['created_at']}`",
         f"- **Suite:** `{summary['suite']}` | **Split:** `{summary['split']}` | **Tasks:** `{summary['n_tasks']}`",
         f"- **Driver:** `{summary['driver']}` | **Exec Model:** `{summary['exec_model']}` | **Repeats:** `{summary['repeats']}` | **Parallel:** `{summary['parallel']}`",
+        f"- **Variants:** `{', '.join(ordered_keys)}`",
         f"- **Seed:** `{summary['seed_harness']}` | **Textbook:** `{summary['textbook_harness']}` | **Evolved:** `{summary['evolved_harness']}`",
         "",
-        "## 6-Harness Causal Comparison",
+        f"## {len(ordered_keys)}-Harness Causal Comparison",
         "",
-        "| Variant | Accuracy (95% CI) | vs Seed (pp, p) | Tokens/Task (95% CI) | Token % vs Seed (p) | Token % vs Textbook (p) | Duration s/Task (95% CI) | Dur % vs Seed (p) | Dur % vs Textbook (p) | Wrapper Rate |",
+        "| Variant | Accuracy (95% CI) | vs Seed (pp, p, p_holm, Cliff's d) | Tokens/Task (95% CI) | Token % vs Seed (p, p_holm, d) | Token % vs Textbook (p, p_holm, d) | Duration s/Task (95% CI) | Dur % vs Seed (p, p_holm, d) | Dur % vs Textbook (p, p_holm, d) | Wrapper Rate |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
-    for key in ABLATION_ORDER:
-        row = summary["variants"][key]
+    for key in ordered_keys:
+        row = variants[key]
         acc_ci = row["ci"]["accuracy"]
         tok_ci = row["ci"]["total_tokens"]
         dur_ci = row["ci"]["duration_seconds"]
-        vs_seed = row["vs_seed"]
-        vs_tb = row["vs_textbook"]
+        vs_seed = row.get("vs_seed")
+        vs_tb = row.get("vs_textbook")
 
         acc_str = f"{acc_ci['mean'] * 100:.1f}% [{acc_ci['ci_low'] * 100:.1f}%, {acc_ci['ci_high'] * 100:.1f}%]"
-        vs_seed_acc = f"{vs_seed['accuracy_delta_pp']:+.1f}pp (p={vs_seed['accuracy']['p_value']:.4f})"
+        vs_seed_acc = _fmt_comp_pp(vs_seed)
         tok_str = f"{tok_ci['mean']:,.0f} [{tok_ci['ci_low']:,.0f}, {tok_ci['ci_high']:,.0f}]"
-        tok_seed = f"{vs_seed['token_delta_pct']:+.1f}% (p={vs_seed['total_tokens']['p_value']:.4f})"
-        tok_tb = f"{vs_tb['token_delta_pct']:+.1f}% (p={vs_tb['total_tokens']['p_value']:.4f})"
+        tok_seed = _fmt_comp_pct(vs_seed, "token_delta_pct", "total_tokens")
+        tok_tb = _fmt_comp_pct(vs_tb, "token_delta_pct", "total_tokens")
         dur_str = f"{dur_ci['mean']:.3f} [{dur_ci['ci_low']:.3f}, {dur_ci['ci_high']:.3f}]"
-        dur_seed = f"{vs_seed['duration_delta_pct']:+.1f}% (p={vs_seed['duration_seconds']['p_value']:.4f})"
-        dur_tb = f"{vs_tb['duration_delta_pct']:+.1f}% (p={vs_tb['duration_seconds']['p_value']:.4f})"
+        dur_seed = _fmt_comp_pct(vs_seed, "duration_delta_pct", "duration_seconds")
+        dur_tb = _fmt_comp_pct(vs_tb, "duration_delta_pct", "duration_seconds")
         wrap_str = f"{row['wrapper_invocation_rate'] * 100:.1f}%"
 
         lines.append(
@@ -154,7 +239,7 @@ def render_ablation_markdown(summary: dict[str, Any]) -> str:
 
 
 def write_ablation_csv(csv_path: Path, summary: dict[str, Any]) -> None:
-    """Write flat CSV table for the 6 evaluated ablation harnesses."""
+    """Write flat CSV table for evaluated ablation harnesses."""
     fieldnames = [
         "variant",
         "harness_name",
@@ -164,36 +249,59 @@ def write_ablation_csv(csv_path: Path, summary: dict[str, Any]) -> None:
         "accuracy_ci_high",
         "accuracy_delta_vs_seed_pp",
         "accuracy_p_vs_seed",
+        "accuracy_p_holm_vs_seed",
+        "accuracy_cliffs_delta_vs_seed",
         "accuracy_delta_vs_textbook_pp",
         "accuracy_p_vs_textbook",
+        "accuracy_p_holm_vs_textbook",
+        "accuracy_cliffs_delta_vs_textbook",
         "total_tokens",
         "mean_tokens_per_task",
         "tokens_ci_low",
         "tokens_ci_high",
         "token_delta_vs_seed_pct",
         "token_p_vs_seed",
+        "token_p_holm_vs_seed",
+        "token_cliffs_delta_vs_seed",
         "token_delta_vs_textbook_pct",
         "token_p_vs_textbook",
+        "token_p_holm_vs_textbook",
+        "token_cliffs_delta_vs_textbook",
         "total_duration_seconds",
         "mean_duration_per_task",
         "duration_ci_low",
         "duration_ci_high",
         "duration_delta_vs_seed_pct",
         "duration_p_vs_seed",
+        "duration_p_holm_vs_seed",
+        "duration_cliffs_delta_vs_seed",
         "duration_delta_vs_textbook_pct",
         "duration_p_vs_textbook",
+        "duration_p_holm_vs_textbook",
+        "duration_cliffs_delta_vs_textbook",
         "wrapper_invocation_rate",
     ]
+    variants = summary["variants"]
+    ordered_keys = [k for k in ABLATION_ORDER if k in variants]
     with csv_path.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()
-        for key in ABLATION_ORDER:
-            row = summary["variants"][key]
+        for key in ordered_keys:
+            row = variants[key]
             acc_ci = row["ci"]["accuracy"]
             tok_ci = row["ci"]["total_tokens"]
             dur_ci = row["ci"]["duration_seconds"]
-            vs_seed = row["vs_seed"]
-            vs_tb = row["vs_textbook"]
+            vs_seed = row.get("vs_seed")
+            vs_tb = row.get("vs_textbook")
+
+            def _g(comp: dict[str, Any] | None, *path: str) -> Any:
+                cur: Any = comp
+                for p in path:
+                    if not isinstance(cur, dict) or p not in cur:
+                        return ""
+                    cur = cur[p]
+                return cur
+
             writer.writerow(
                 {
                     "variant": key,
@@ -202,26 +310,38 @@ def write_ablation_csv(csv_path: Path, summary: dict[str, Any]) -> None:
                     "accuracy_mean": acc_ci["mean"],
                     "accuracy_ci_low": acc_ci["ci_low"],
                     "accuracy_ci_high": acc_ci["ci_high"],
-                    "accuracy_delta_vs_seed_pp": vs_seed["accuracy_delta_pp"],
-                    "accuracy_p_vs_seed": vs_seed["accuracy"]["p_value"],
-                    "accuracy_delta_vs_textbook_pp": vs_tb["accuracy_delta_pp"],
-                    "accuracy_p_vs_textbook": vs_tb["accuracy"]["p_value"],
+                    "accuracy_delta_vs_seed_pp": _g(vs_seed, "accuracy_delta_pp"),
+                    "accuracy_p_vs_seed": _g(vs_seed, "accuracy", "p_value"),
+                    "accuracy_p_holm_vs_seed": _g(vs_seed, "accuracy", "p_holm"),
+                    "accuracy_cliffs_delta_vs_seed": _g(vs_seed, "accuracy", "cliffs_delta"),
+                    "accuracy_delta_vs_textbook_pp": _g(vs_tb, "accuracy_delta_pp"),
+                    "accuracy_p_vs_textbook": _g(vs_tb, "accuracy", "p_value"),
+                    "accuracy_p_holm_vs_textbook": _g(vs_tb, "accuracy", "p_holm"),
+                    "accuracy_cliffs_delta_vs_textbook": _g(vs_tb, "accuracy", "cliffs_delta"),
                     "total_tokens": row["total_tokens"],
                     "mean_tokens_per_task": tok_ci["mean"],
                     "tokens_ci_low": tok_ci["ci_low"],
                     "tokens_ci_high": tok_ci["ci_high"],
-                    "token_delta_vs_seed_pct": vs_seed["token_delta_pct"],
-                    "token_p_vs_seed": vs_seed["total_tokens"]["p_value"],
-                    "token_delta_vs_textbook_pct": vs_tb["token_delta_pct"],
-                    "token_p_vs_textbook": vs_tb["total_tokens"]["p_value"],
+                    "token_delta_vs_seed_pct": _g(vs_seed, "token_delta_pct"),
+                    "token_p_vs_seed": _g(vs_seed, "total_tokens", "p_value"),
+                    "token_p_holm_vs_seed": _g(vs_seed, "total_tokens", "p_holm"),
+                    "token_cliffs_delta_vs_seed": _g(vs_seed, "total_tokens", "cliffs_delta"),
+                    "token_delta_vs_textbook_pct": _g(vs_tb, "token_delta_pct"),
+                    "token_p_vs_textbook": _g(vs_tb, "total_tokens", "p_value"),
+                    "token_p_holm_vs_textbook": _g(vs_tb, "total_tokens", "p_holm"),
+                    "token_cliffs_delta_vs_textbook": _g(vs_tb, "total_tokens", "cliffs_delta"),
                     "total_duration_seconds": row["duration_seconds"],
                     "mean_duration_per_task": dur_ci["mean"],
                     "duration_ci_low": dur_ci["ci_low"],
                     "duration_ci_high": dur_ci["ci_high"],
-                    "duration_delta_vs_seed_pct": vs_seed["duration_delta_pct"],
-                    "duration_p_vs_seed": vs_seed["duration_seconds"]["p_value"],
-                    "duration_delta_vs_textbook_pct": vs_tb["duration_delta_pct"],
-                    "duration_p_vs_textbook": vs_tb["duration_seconds"]["p_value"],
+                    "duration_delta_vs_seed_pct": _g(vs_seed, "duration_delta_pct"),
+                    "duration_p_vs_seed": _g(vs_seed, "duration_seconds", "p_value"),
+                    "duration_p_holm_vs_seed": _g(vs_seed, "duration_seconds", "p_holm"),
+                    "duration_cliffs_delta_vs_seed": _g(vs_seed, "duration_seconds", "cliffs_delta"),
+                    "duration_delta_vs_textbook_pct": _g(vs_tb, "duration_delta_pct"),
+                    "duration_p_vs_textbook": _g(vs_tb, "duration_seconds", "p_value"),
+                    "duration_p_holm_vs_textbook": _g(vs_tb, "duration_seconds", "p_holm"),
+                    "duration_cliffs_delta_vs_textbook": _g(vs_tb, "duration_seconds", "cliffs_delta"),
                     "wrapper_invocation_rate": row["wrapper_invocation_rate"],
                 }
             )
@@ -241,9 +361,11 @@ def run_ablation(
     repeats: int = 3,
     parallel: int = 1,
     task_timeout_sec: int = 180,
+    variants: Sequence[str] | str | None = None,
 ) -> dict[str, Any]:
-    """Run 3-way causal ablation across 6 harnesses and emit JSON, Markdown, and CSV artifacts."""
+    """Run 3-way causal ablation across selected harnesses and emit JSON, Markdown, and CSV artifacts."""
     workers = validate_parallel(parallel)
+    selected = parse_variants_arg(variants)
     out_path = out_dir.resolve()
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -273,7 +395,7 @@ def run_ablation(
     vectors: dict[str, dict[str, list[float]]] = {}
     totals: dict[str, dict[str, float]] = {}
 
-    for key in ABLATION_ORDER:
+    for key in selected:
         snap = harnesses[key]
         res = evaluate_split(
             tasks=tasks,
@@ -299,7 +421,9 @@ def run_ablation(
         }
 
     variants_summary: dict[str, Any] = {}
-    for key in ABLATION_ORDER:
+    has_seed = "seed" in selected
+    has_tb = "textbook_baseline" in selected
+    for key in selected:
         snap = harnesses[key]
         vec = vectors[key]
         tot = totals[key]
@@ -313,13 +437,26 @@ def run_ablation(
             "wrapper_invocation_rate": tot["wrapper_invocation_rate"],
             "ci": {
                 metric: bootstrap_ci(vec[metric])
-                for metric in ("accuracy", "total_tokens", "duration_seconds")
+                for metric in _METRICS
             },
-            "vs_seed": _compare_pair(vec, vectors["seed"], tot, totals["seed"]),
-            "vs_textbook": _compare_pair(
-                vec, vectors["textbook_baseline"], tot, totals["textbook_baseline"]
+            "vs_seed": (
+                _compare_pair(vec, vectors["seed"], tot, totals["seed"])
+                if has_seed
+                else None
+            ),
+            "vs_textbook": (
+                _compare_pair(vec, vectors["textbook_baseline"], tot, totals["textbook_baseline"])
+                if has_tb
+                else None
             ),
         }
+
+    _apply_holm_correction(
+        variants_summary, selected, baseline_key="seed", comp_field="vs_seed"
+    )
+    _apply_holm_correction(
+        variants_summary, selected, baseline_key="textbook_baseline", comp_field="vs_textbook"
+    )
 
     summary: dict[str, Any] = {
         "ablation_id": out_path.name,
@@ -332,6 +469,7 @@ def run_ablation(
         "parallel": workers,
         "n_tasks": len(task_ids),
         "task_ids": task_ids,
+        "selected_variants": list(selected),
         "seed_harness": str(seed_harness_dir.resolve()),
         "textbook_harness": str(textbook_harness_dir.resolve()),
         "evolved_harness": str(evolved_harness_dir.resolve()),

@@ -38,6 +38,7 @@ _FORBIDDEN_WRAPPER_CALLS_LIST = ", ".join(sorted(FORBIDDEN_WRAPPER_CALLS))
 
 META_STATIC_PREFIX = f"""# Meta-Harness Evolver Protocol (Invariant Agent Anchor)
 You are optimizing a 3-file coding agent harness based ONLY on training-split diagnostics.
+STRICT READ-ONLY MODE: Meta-AGY runs strictly read-only with NO shell, Bash, command-execution, or file-edit tools. NEVER invoke Bash or any tool; compute and output ONLY the single JSON object directly from the prompt context.
 
 Hard Rules:
 1. You may ONLY propose edits to these exact 3 mutable files: {", ".join(MUTABLE_FILES)}.
@@ -50,7 +51,7 @@ Hard Rules:
    - Subprocess calls MUST enforce `shell=False` (NEVER pass `shell=True`).
 5. `tool_wrapper.py` MUST record invocation by writing to `os.environ.get("RSILAB_WRAPPER_MARKER")` when set, without creating stray files inside the workspace.
 6. Optimize general engineering discipline (spec audit, edge-case checks, final-state hygiene, regression safety, and token/latency efficiency) — NEVER hardcode task-specific answers.
-7. Respond with ONLY a single JSON object matching this exact schema:
+7. Strictly read-only: do NOT call Bash, shell, command, or file-edit tools. Respond directly with ONLY a single JSON object matching this exact schema:
 {{
   "rationale": "concise explanation of targeted failure clusters or efficiency bottlenecks",
   "target_files": ["coding_session.md", "prompt_rules.md", "tool_wrapper.py"],
@@ -70,6 +71,7 @@ def build_meta_prompt(
     *,
     prior_rounds: list[dict[str, Any]] | None = None,
     known_heldout_ids: set[str] | None = None,
+    max_prior_rounds: int = 6,
 ) -> str:
     """Build Agent Anchor meta-prompt with static rules first and train-only feedback after."""
     current_files_json = json.dumps(current_harness.files, indent=2, sort_keys=True)
@@ -87,13 +89,17 @@ def build_meta_prompt(
     if prior_rounds:
         if known_heldout_ids is not None:
             assert_prior_rounds_train_only(prior_rounds, known_heldout_ids)
-        prior_rounds_json = json.dumps(prior_rounds, indent=2, sort_keys=True)
-        prior_rounds_section = (
-            "\n# Prior Round Gate & Validation Feedback (Do NOT repeat rejected errors)\n"
-            + "```json\n"
-            + prior_rounds_json
-            + "\n```\n"
+        bounded_prior = (
+            list(prior_rounds)[-max_prior_rounds:] if max_prior_rounds > 0 else []
         )
+        if bounded_prior:
+            prior_rounds_json = json.dumps(bounded_prior, indent=2, sort_keys=True)
+            prior_rounds_section = (
+                "\n# Prior Round Gate & Validation Feedback (Do NOT repeat rejected errors)\n"
+                + "```json\n"
+                + prior_rounds_json
+                + "\n```\n"
+            )
     return (
         META_STATIC_PREFIX
         + pareto_note
@@ -245,6 +251,7 @@ def run_evolution(
     gate_mode: str = "accuracy",
     min_efficiency_gain: float = 0.15,
     parallel: int = 1,
+    max_prior_rounds: int = 6,
 ) -> ExperimentSummary:
     """Run the complete bounded RSI loop and final sealed held-out comparison."""
     if gate_mode not in VALID_GATE_MODES:
@@ -336,7 +343,9 @@ def run_evolution(
             round_idx,
             prior_rounds=prior_rounds,
             known_heldout_ids=known_heldout_ids,
+            max_prior_rounds=max_prior_rounds,
         )
+        (round_dir / "meta_prompt.txt").write_text(meta_prompt, encoding="utf-8")
         with tempfile.TemporaryDirectory(prefix=f"rsilab_meta_r{round_idx}_") as meta_tmp:
             meta_out = driver.run_meta(
                 work_dir=Path(meta_tmp),
@@ -347,9 +356,41 @@ def run_evolution(
                 current_harness=current_harness,
             )
 
-        meta_tokens_total += meta_out.total_tokens
-        meta_duration_total += meta_out.duration_seconds
-        total_tokens += meta_out.total_tokens
+        meta_retry_attempted = False
+        meta_retry_succeeded = False
+        meta_tokens_round = meta_out.total_tokens
+        meta_duration_round = meta_out.duration_seconds
+
+        if (
+            meta_out.status == "DRIVER_ERROR"
+            and "denied_actions" in (meta_out.error_excerpt or "").lower()
+        ):
+            meta_retry_attempted = True
+            retry_prompt = (
+                meta_prompt.rstrip()
+                + "\n\nCRITICAL: Read-only mode — do NOT invoke Bash or any tool; return ONLY the JSON patch directly.\n"
+            )
+            (round_dir / "meta_prompt_retry.txt").write_text(retry_prompt, encoding="utf-8")
+            with tempfile.TemporaryDirectory(prefix=f"rsilab_meta_r{round_idx}_retry_") as retry_tmp:
+                retry_out = driver.run_meta(
+                    work_dir=Path(retry_tmp),
+                    prompt=retry_prompt,
+                    model=meta_model,
+                    timeout_sec=meta_timeout_sec,
+                    round_index=round_idx,
+                    current_harness=current_harness,
+                )
+            meta_tokens_round += retry_out.total_tokens
+            meta_duration_round = round(meta_duration_round + retry_out.duration_seconds, 3)
+            meta_out = retry_out
+            meta_retry_succeeded = (
+                meta_out.status not in {"TIMEOUT", "DRIVER_ERROR"}
+                and meta_out.status.upper() == "SUCCESS"
+            )
+
+        meta_tokens_total += meta_tokens_round
+        meta_duration_total += meta_duration_round
+        total_tokens += meta_tokens_round
 
         (round_dir / "meta_response.txt").write_text(
             meta_out.response or meta_out.error_excerpt,
@@ -370,11 +411,13 @@ def run_evolution(
                 patch_valid=False,
                 patch_errors=[f"Meta driver failed ({meta_out.status}): {meta_out.error_excerpt}"],
                 unified_diff="",
-                meta_tokens=meta_out.total_tokens,
-                meta_duration_seconds=meta_out.duration_seconds,
+                meta_tokens=meta_tokens_round,
+                meta_duration_seconds=meta_duration_round,
                 train_results=[],
                 gate_decision=None,
                 promoted=False,
+                meta_retry_attempted=meta_retry_attempted,
+                meta_retry_succeeded=meta_retry_succeeded,
             )
             round_records.append(rec)
             prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))
@@ -395,11 +438,13 @@ def run_evolution(
                 patch_valid=False,
                 patch_errors=[parse_err or "Invalid Meta-AGY JSON patch"],
                 unified_diff="",
-                meta_tokens=meta_out.total_tokens,
-                meta_duration_seconds=meta_out.duration_seconds,
+                meta_tokens=meta_tokens_round,
+                meta_duration_seconds=meta_duration_round,
                 train_results=[],
                 gate_decision=None,
                 promoted=False,
+                meta_retry_attempted=meta_retry_attempted,
+                meta_retry_succeeded=meta_retry_succeeded,
             )
             round_records.append(rec)
             prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))
@@ -438,11 +483,13 @@ def run_evolution(
                 patch_valid=False,
                 patch_errors=patch_errors,
                 unified_diff=diff_text,
-                meta_tokens=meta_out.total_tokens,
-                meta_duration_seconds=meta_out.duration_seconds,
+                meta_tokens=meta_tokens_round,
+                meta_duration_seconds=meta_duration_round,
                 train_results=[],
                 gate_decision=None,
                 promoted=False,
+                meta_retry_attempted=meta_retry_attempted,
+                meta_retry_succeeded=meta_retry_succeeded,
             )
             round_records.append(rec)
             prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))
@@ -501,11 +548,13 @@ def run_evolution(
             patch_valid=True,
             patch_errors=[],
             unified_diff=diff_text,
-            meta_tokens=meta_out.total_tokens,
-            meta_duration_seconds=meta_out.duration_seconds,
+            meta_tokens=meta_tokens_round,
+            meta_duration_seconds=meta_duration_round,
             train_results=candidate_train_results,
             gate_decision=decision,
             promoted=decision.accepted,
+            meta_retry_attempted=meta_retry_attempted,
+            meta_retry_succeeded=meta_retry_succeeded,
         )
         round_records.append(rec)
         prior_rounds.append(summarize_round_for_meta(rec, known_heldout_ids))

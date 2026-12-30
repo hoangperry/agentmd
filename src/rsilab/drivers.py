@@ -357,6 +357,13 @@ _MOCK_TASK_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "hh06_template_sandbox": ("spec_audit", "edge_checklist"),
     "hh07_calendar_tz": (),
     "hh08_event_sourcing": ("regression_guard",),
+    # Hard Held-out v2 (Wave 1A: hh09..hh14)
+    "hh09_backup_snapshot": ("final_state_contract",),
+    "hh10_task_runner_dag": ("final_state_contract", "edge_checklist"),
+    "hh11_env_secret_vault": ("final_state_contract", "spec_audit"),
+    "hh12_btree_index": ("edge_checklist", "regression_guard"),
+    "hh13_circuit_breaker": ("spec_audit", "regression_guard"),
+    "hh14_graph_shortest_path": ("spec_audit", "edge_checklist"),
 }
 
 

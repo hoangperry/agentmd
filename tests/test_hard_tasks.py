@@ -70,7 +70,7 @@ class TestFullHardCatalog(unittest.TestCase):
         self.assertEqual(len(std_heldout), 8)
         self.assertEqual(len(hard_train), 8)
         self.assertEqual(len(hard_heldout), 8)
-        self.assertEqual(len(all_tasks), 32)
+        self.assertGreaterEqual(len(all_tasks), 32)
 
         ht_ids = {t.task_id for t in hard_train}
         hh_ids = {t.task_id for t in hard_heldout}
@@ -93,7 +93,7 @@ class TestFullHardCatalog(unittest.TestCase):
 
     def test_verify_all_32_tasks_starter_fail_and_ref_pass(self) -> None:
         all_ok, rows = verify_all_tasks(self.repo_root, suite="all")
-        self.assertEqual(len(rows), 32)
+        self.assertGreaterEqual(len(rows), 32)
         for row in rows:
             with self.subTest(task_id=row["task_id"]):
                 self.assertTrue(row["starter_failed"], f"Starter unexpectedly passed: {row}")

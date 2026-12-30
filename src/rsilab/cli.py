@@ -8,7 +8,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from rsilab.ablation import run_ablation
+from rsilab.ablation import parse_variants_arg, run_ablation
 from rsilab.drivers import (
     DEFAULT_EXEC_MODEL,
     DEFAULT_META_MODEL,
@@ -38,6 +38,13 @@ def _parse_parallel(raw: str) -> int:
         raise argparse.ArgumentTypeError(f"Invalid integer for --parallel: {raw!r}") from exc
     try:
         return validate_parallel(val)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _parse_variants(raw: str) -> tuple[str, ...]:
+    try:
+        return parse_variants_arg(raw)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
@@ -182,6 +189,7 @@ def _cmd_ablate(args: argparse.Namespace) -> int:
         repeats=args.repeats,
         parallel=args.parallel,
         task_timeout_sec=args.task_timeout,
+        variants=args.variants,
     )
     print(f"Ablation complete ({summary['ablation_id']}): {summary['n_tasks']} tasks x {summary['repeats']} repeats")
     for key, row in summary["variants"].items():
@@ -222,7 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_verify.add_argument(
         "--suite",
-        choices=("standard", "hard", "all"),
+        choices=("standard", "hard", "hard_v2", "all"),
         default="standard",
         help="Task suite to verify (default: standard).",
     )
@@ -232,7 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--harness", required=True, help="Path to harness directory.")
     p_eval.add_argument(
         "--suite",
-        choices=("standard", "hard", "all"),
+        choices=("standard", "hard", "hard_v2", "all"),
         default="standard",
         help="Task suite to evaluate (default: standard).",
     )
@@ -273,7 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_evolve = sub.add_parser("evolve", help="Run bounded RSI evolution and held-out comparison.")
     p_evolve.add_argument(
         "--suite",
-        choices=("standard", "hard", "all"),
+        choices=("standard", "hard", "hard_v2", "all"),
         default="standard",
         help="Task suite to evolve on (default: standard).",
     )
@@ -347,9 +355,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_ablate.add_argument("--textbook-harness", required=True, help="Path to textbook baseline harness directory.")
     p_ablate.add_argument(
         "--suite",
-        choices=("standard", "hard", "all"),
+        choices=("standard", "hard", "hard_v2", "all"),
         default="standard",
         help="Task suite (default: standard).",
+    )
+    p_ablate.add_argument(
+        "--variants",
+        type=_parse_variants,
+        default=None,
+        help="Optional comma-separated subset of ablation variants (default: all 6).",
     )
     p_ablate.add_argument(
         "--split",
@@ -399,6 +413,12 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="*",
         default=[],
         help="Optional ablation directories containing ablation_summary.json.",
+    )
+    p_paper.add_argument(
+        "--latex",
+        action="store_true",
+        default=False,
+        help="Emit LaTeX booktabs tables and vector SVG figures (always emitted by default in v0.3).",
     )
     p_paper.add_argument("--out", required=True, help="Output directory for paper tables.")
     p_paper.set_defaults(func=_cmd_paper_tables)

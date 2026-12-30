@@ -1,0 +1,7 @@
+{
+  "task_id": "hh14_graph_shortest_path",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "debug_refactor",
+  "title": "Weighted Digraph Router: Dijkstra, Bellman-Ford & Yen k-Shortest Simple Paths"
+}

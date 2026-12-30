@@ -1,0 +1,7 @@
+{
+  "task_id": "hh13_circuit_breaker",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "debug_refactor",
+  "title": "Retry, Circuit Breaker & Sliding-Window Bulkhead Scheduler"
+}

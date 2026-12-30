@@ -1,0 +1,7 @@
+{
+  "task_id": "hh10_task_runner_dag",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "cli_final_state",
+  "title": "Topological & Parallel DAG Task Runner CLI"
+}

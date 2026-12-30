@@ -1,0 +1,7 @@
+{
+  "task_id": "hh11_env_secret_vault",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "cli_final_state",
+  "title": "Layered Profile & Config Vault CLI with Schema Validation & Redaction"
+}

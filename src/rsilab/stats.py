@@ -136,17 +136,18 @@ def paired_permutation_pvalue(
 
     diffs = [float(x) - float(y) for x, y in zip(a, b)]
     n = len(diffs)
-    if n == 0 or all(abs(d) <= 1e-12 for d in diffs):
+    scale = math.fsum(abs(d) for d in diffs)
+    if n == 0 or scale <= 1e-12:
         return 1.0
 
-    obs = abs(sum(diffs))
-    eps = max(1e-12, 1e-12 * abs(obs))
+    obs = abs(math.fsum(diffs))
+    eps = max(1e-12, 1e-12 * scale)
 
     if n <= 12:
         total = 1 << n
         extreme = 0
         for signs in itertools.product((-1.0, 1.0), repeat=n):
-            stat = abs(sum(s * d for s, d in zip(signs, diffs)))
+            stat = abs(math.fsum(s * d for s, d in zip(signs, diffs)))
             if stat >= obs - eps:
                 extreme += 1
         return round(extreme / total, 6)
@@ -154,12 +155,44 @@ def paired_permutation_pvalue(
     rng = random.Random(seed)
     extreme = 0
     for _ in range(n_perm):
-        stat = 0.0
-        for d in diffs:
-            if rng.getrandbits(1):
-                stat += d
-            else:
-                stat -= d
-        if abs(stat) >= obs - eps:
+        stat = abs(math.fsum(d if rng.getrandbits(1) else -d for d in diffs))
+        if stat >= obs - eps:
             extreme += 1
     return round((extreme + 1) / (n_perm + 1), 6)
+
+
+def cliffs_delta(xs: Sequence[float], ys: Sequence[float]) -> float:
+    """Compute Cliff's delta non-parametric effect size in [-1.0, 1.0]."""
+    x_vals = [float(v) for v in xs]
+    y_vals = [float(v) for v in ys]
+    if not x_vals or not y_vals:
+        return 0.0
+    greater = 0
+    less = 0
+    for x in x_vals:
+        for y in y_vals:
+            if x > y:
+                greater += 1
+            elif x < y:
+                less += 1
+    delta = (greater - less) / (len(x_vals) * len(y_vals))
+    delta = max(-1.0, min(1.0, delta))
+    return round(delta, 6)
+
+
+def holm_bonferroni(p_values: Sequence[float]) -> list[float]:
+    """Compute step-down Holm-Bonferroni FWER-adjusted p-values preserving original order."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    indexed = sorted(
+        ((max(0.0, min(1.0, float(p))), idx) for idx, p in enumerate(p_values)),
+        key=lambda pair: (pair[0], pair[1]),
+    )
+    adjusted = [0.0] * m
+    running_max = 0.0
+    for rank, (p_val, orig_idx) in enumerate(indexed):
+        scaled = p_val * (m - rank)
+        running_max = max(running_max, scaled)
+        adjusted[orig_idx] = round(max(0.0, min(1.0, running_max)), 6)
+    return adjusted

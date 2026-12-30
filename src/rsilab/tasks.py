@@ -54,9 +54,16 @@ TASK_FAMILY_MAP: dict[str, str] = {
     "hh06_template_sandbox": "parsing_security",
     "hh07_calendar_tz": "spec_edge_cases",
     "hh08_event_sourcing": "debug_refactor",
+    # Hard Held-out v2 (Wave 1A: hh09..hh14)
+    "hh09_backup_snapshot": "cli_final_state",
+    "hh10_task_runner_dag": "cli_final_state",
+    "hh11_env_secret_vault": "cli_final_state",
+    "hh12_btree_index": "debug_refactor",
+    "hh13_circuit_breaker": "debug_refactor",
+    "hh14_graph_shortest_path": "debug_refactor",
 }
 
-VALID_SUITES: frozenset[str] = frozenset({"standard", "hard", "all"})
+VALID_SUITES: frozenset[str] = frozenset({"standard", "hard", "hard_v2", "all"})
 
 
 def find_repo_root(start: Path | None = None) -> Path:
@@ -82,7 +89,9 @@ def load_tasks(
     if split not in {"train", "heldout", "all"}:
         raise ValueError(f"Invalid split '{split}'; expected 'train', 'heldout', or 'all'")
     if suite not in VALID_SUITES:
-        raise ValueError(f"Invalid suite '{suite}'; expected 'standard', 'hard', or 'all'")
+        raise ValueError(
+            f"Invalid suite '{suite}'; expected one of {sorted(VALID_SUITES)}"
+        )
 
     dir_entries: list[tuple[str, str, str]] = []
     if suite in {"standard", "all"}:
@@ -90,11 +99,14 @@ def load_tasks(
             dir_entries.append(("train", "train", "standard"))
         if split in {"heldout", "all"}:
             dir_entries.append(("heldout", "heldout", "standard"))
-    if suite in {"hard", "all"}:
+    if suite in {"hard", "hard_v2", "all"}:
         if split in {"train", "all"}:
             dir_entries.append(("hard_train", "train", "hard"))
         if split in {"heldout", "all"}:
             dir_entries.append(("hard_heldout", "heldout", "hard"))
+    if suite in {"hard_v2", "all"}:
+        if split in {"heldout", "all"}:
+            dir_entries.append(("hard_heldout_v2", "heldout", "hard"))
 
     specs: list[TaskSpec] = []
 
@@ -116,6 +128,15 @@ def load_tasks(
                     f"Task '{tid}' under {split_dir} is missing spec.md, starter/, or hidden_verify.py"
                 )
             family = TASK_FAMILY_MAP.get(tid, "unknown")
+            if family == "unknown":
+                task_meta_path = entry / "task.json"
+                if task_meta_path.is_file():
+                    try:
+                        tmeta = json.loads(task_meta_path.read_text(encoding="utf-8"))
+                        if isinstance(tmeta, dict) and isinstance(tmeta.get("family"), str):
+                            family = tmeta["family"]
+                    except json.JSONDecodeError:
+                        pass
             specs.append(
                 TaskSpec(
                     task_id=tid,

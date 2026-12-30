@@ -1,0 +1,7 @@
+{
+  "task_id": "hh09_backup_snapshot",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "cli_final_state",
+  "title": "Content-Addressed Incremental Backup, Restore & Prune CLI"
+}

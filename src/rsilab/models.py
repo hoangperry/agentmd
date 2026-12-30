@@ -128,6 +128,8 @@ class RoundRecord:
     train_results: list[AttemptResult]
     gate_decision: GateDecision | None
     promoted: bool
+    meta_retry_attempted: bool = False
+    meta_retry_succeeded: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -144,6 +146,8 @@ class RoundRecord:
             "train_results": [r.to_dict() for r in self.train_results],
             "gate_decision": self.gate_decision.to_dict() if self.gate_decision else None,
             "promoted": self.promoted,
+            "meta_retry_attempted": self.meta_retry_attempted,
+            "meta_retry_succeeded": self.meta_retry_succeeded,
         }
 
 
