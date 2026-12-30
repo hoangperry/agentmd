@@ -1,0 +1,7 @@
+{
+  "task_id": "hh19_url_policy_guard",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "parsing_security",
+  "title": "SSRF-Safe URL Canonicalizer & Egress Policy Validator"
+}

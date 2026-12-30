@@ -194,7 +194,10 @@ def main() -> int:
             m_path = repo / "snapshots" / "snap-2.json"
             m_orig = m_path.read_text(encoding="utf-8")
             m_obj = json.loads(m_orig)
-            m_obj["files"]["f1.bin"]["size"] = 999
+            if isinstance(m_obj.get("files"), dict) and "f1.bin" in m_obj["files"]:
+                m_obj["files"]["f1.bin"]["size"] = 999
+            else:
+                m_obj["chunk_size"] = 999
             m_path.write_text(json.dumps(m_obj), encoding="utf-8")
             v2_tampered = mod_snap.verify_snapshot(repo, "snap-2")
             check(not v2_tampered["ok"], f"Verify missed tampered manifest: {v2_tampered}")

@@ -1,0 +1,7 @@
+{
+  "task_id": "hh20_tar_extract_guard",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "parsing_security",
+  "title": "Safe Tar/PAX Archive Extractor & Path Sanitizer"
+}

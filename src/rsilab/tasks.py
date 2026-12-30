@@ -54,13 +54,19 @@ TASK_FAMILY_MAP: dict[str, str] = {
     "hh06_template_sandbox": "parsing_security",
     "hh07_calendar_tz": "spec_edge_cases",
     "hh08_event_sourcing": "debug_refactor",
-    # Hard Held-out v2 (Wave 1A: hh09..hh14)
+    # Hard Held-out v2 (Wave 1A: hh09..hh14, Wave 1B: hh15..hh20)
     "hh09_backup_snapshot": "cli_final_state",
     "hh10_task_runner_dag": "cli_final_state",
     "hh11_env_secret_vault": "cli_final_state",
     "hh12_btree_index": "debug_refactor",
     "hh13_circuit_breaker": "debug_refactor",
     "hh14_graph_shortest_path": "debug_refactor",
+    "hh15_cron_tz_scheduler": "spec_edge_cases",
+    "hh16_decimal_invoice": "spec_edge_cases",
+    "hh17_rate_quota_engine": "spec_edge_cases",
+    "hh18_safe_yaml_subset": "parsing_security",
+    "hh19_url_policy_guard": "parsing_security",
+    "hh20_tar_extract_guard": "parsing_security",
 }
 
 VALID_SUITES: frozenset[str] = frozenset({"standard", "hard", "hard_v2", "all"})

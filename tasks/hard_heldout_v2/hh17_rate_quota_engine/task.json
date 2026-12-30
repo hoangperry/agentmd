@@ -1,0 +1,7 @@
+{
+  "task_id": "hh17_rate_quota_engine",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "spec_edge_cases",
+  "title": "Hierarchical Token-Bucket, Sliding-Window & Burst-Carryover Quota Engine"
+}

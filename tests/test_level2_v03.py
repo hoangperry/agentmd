@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 
 from rsilab.ablation import parse_variants_arg, run_ablation
@@ -24,13 +25,19 @@ from rsilab.paper_tables import aggregate_paper_tables
 from rsilab.stats import cliffs_delta, holm_bonferroni, paired_permutation_pvalue
 from rsilab.tasks import find_repo_root, load_tasks, materialize_workspace, run_hidden_verify
 
-WAVE1A_V2_IDS = {
+WAVE1_V2_IDS = {
     "hh09_backup_snapshot",
     "hh10_task_runner_dag",
     "hh11_env_secret_vault",
     "hh12_btree_index",
     "hh13_circuit_breaker",
     "hh14_graph_shortest_path",
+    "hh15_cron_tz_scheduler",
+    "hh16_decimal_invoice",
+    "hh17_rate_quota_engine",
+    "hh18_safe_yaml_subset",
+    "hh19_url_policy_guard",
+    "hh20_tar_extract_guard",
 }
 
 
@@ -224,40 +231,57 @@ class TestSuitesAndAblationVariants(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.repo_root = find_repo_root()
 
-    def test_suite_hard_exact_16_hard_v2_22_and_all_38_zero_overlap(self) -> None:
+    def test_suite_hard_exact_16_hard_v2_28_balanced_and_all_44_zero_overlap(self) -> None:
         std_all = load_tasks(self.repo_root, split="all", suite="standard")
         hard_tr = load_tasks(self.repo_root, split="train", suite="hard")
         hard_ho = load_tasks(self.repo_root, split="heldout", suite="hard")
         hv2_tr = load_tasks(self.repo_root, split="train", suite="hard_v2")
         hv2_ho = load_tasks(self.repo_root, split="heldout", suite="hard_v2")
+        hv2_all = load_tasks(self.repo_root, split="all", suite="hard_v2")
         all_tasks = load_tasks(self.repo_root, split="all", suite="all")
 
         self.assertEqual(len(std_all), 16)
         self.assertEqual(len(hard_tr), 8)
         self.assertEqual(len(hard_ho), 8)
         self.assertEqual(len(hv2_tr), 8)
-        self.assertEqual(len(hv2_ho), 14)
-        self.assertEqual(len(all_tasks), 38)
+        self.assertEqual(len(hv2_ho), 20)
+        self.assertEqual(len(hv2_all), 28)
+        self.assertEqual(len(all_tasks), 44)
+
+        all_ids = [t.task_id for t in all_tasks]
+        self.assertEqual(len(all_ids), len(set(all_ids)), "Duplicate task IDs across 44-task catalog")
 
         std_ids = {t.task_id for t in std_all}
         hv2_tr_ids = {t.task_id for t in hv2_tr}
         hv2_ho_ids = {t.task_id for t in hv2_ho}
         self.assertEqual(hv2_ho_ids & std_ids, set())
         self.assertEqual(hv2_ho_ids & hv2_tr_ids, set())
-        self.assertTrue(WAVE1A_V2_IDS.issubset(hv2_ho_ids))
+        self.assertTrue(WAVE1_V2_IDS.issubset(hv2_ho_ids))
 
-    def test_new_hh09_to_hh14_smoke_tests_and_verifier_latency(self) -> None:
+        # Balanced 4 families x 5 held-out tasks = 20 in hard_v2
+        fam_counts = Counter(t.family for t in hv2_ho)
+        self.assertEqual(
+            set(fam_counts.keys()),
+            {"cli_final_state", "debug_refactor", "spec_edge_cases", "parsing_security"},
+        )
+        for fam, cnt in fam_counts.items():
+            self.assertEqual(cnt, 5, f"Expected 5 held-out tasks in family {fam}, got {cnt}")
+
+    def test_new_hh09_to_hh20_smoke_tests_and_verifier_latency(self) -> None:
         v2_tasks = [
             t for t in load_tasks(self.repo_root, split="heldout", suite="hard_v2")
-            if t.task_id in WAVE1A_V2_IDS
+            if t.task_id in WAVE1_V2_IDS
         ]
-        self.assertEqual(len(v2_tasks), 6)
+        self.assertEqual(len(v2_tasks), 12)
         ref_root = self.repo_root / "tests" / "reference_solutions"
         tb = load_harness(self.repo_root / "harnesses" / "textbook_baseline")
 
         for task in v2_tasks:
             with self.subTest(task_id=task.task_id):
-                self.assertIn(task.family, {"cli_final_state", "debug_refactor"})
+                self.assertIn(
+                    task.family,
+                    {"cli_final_state", "debug_refactor", "spec_edge_cases", "parsing_security"},
+                )
                 with tempfile.TemporaryDirectory(prefix=f"v2_smoke_{task.task_id}_") as td:
                     ws, marker = materialize_workspace(task, tb, Path(td))
                     self.assertFalse((ws / "hidden_verify.py").exists())
@@ -329,7 +353,7 @@ class TestSuitesAndAblationVariants(unittest.TestCase):
                 parallel=2,
                 variants="seed,ablation_session_only,evolved",
             )
-            self.assertEqual(summary["n_tasks"], 14)
+            self.assertEqual(summary["n_tasks"], 20)
             self.assertEqual(summary["selected_variants"], ["seed", "ablation_session_only", "evolved"])
             self.assertEqual(set(summary["variants"].keys()), {"seed", "ablation_session_only", "evolved"})
             ev_vs_seed = summary["variants"]["evolved"]["vs_seed"]

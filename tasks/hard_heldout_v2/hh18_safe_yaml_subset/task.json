@@ -1,0 +1,7 @@
+{
+  "task_id": "hh18_safe_yaml_subset",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "parsing_security",
+  "title": "Safe YAML-Subset Parser & Canonical Emitter with Alias-Bomb Protection"
+}

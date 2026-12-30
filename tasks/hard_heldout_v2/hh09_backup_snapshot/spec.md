@@ -27,6 +27,7 @@ Implement a 3-file content-addressed incremental backup, verification, atomic re
   - Recursively collect all regular files under `source_dir` sorted by POSIX relative path.
   - Split each file into fixed chunks of `chunk_size` bytes (empty files produce `chunks = []`, `size = 0`, `sha256 = sha256(b"")`).
   - Store each chunk via `ChunkStore.put_bytes`, counting `total_chunks`, `new_blobs`, and `deduped_chunks`.
+  - Build `files` as a JSON object mapping each POSIX relative path to `{"size": int, "sha256": str, "chunks": [digest, ...]}`.
   - Compute `manifest_sha256` = SHA-256 of `json.dumps({"snap_id": snap_id, "chunk_size": chunk_size, "files": files}, sort_keys=True, separators=(",", ":")).encode("utf-8")`.
   - Atomically write `<repo_dir>/snapshots/<snap_id>.json` with `{"snap_id", "chunk_size", "files", "manifest_sha256"}`.
   - Return `{"snap_id": snap_id, "file_count": len(files), "total_chunks": total_chunks, "new_blobs": new_blobs, "deduped_chunks": deduped_chunks}`.

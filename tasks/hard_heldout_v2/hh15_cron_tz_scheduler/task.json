@@ -1,0 +1,7 @@
+{
+  "task_id": "hh15_cron_tz_scheduler",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "spec_edge_cases",
+  "title": "Strict 5-Field Cron + IANA Timezone DST-Aware Scheduler"
+}

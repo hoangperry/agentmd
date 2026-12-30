@@ -1,0 +1,7 @@
+{
+  "task_id": "hh16_decimal_invoice",
+  "suite": "hard",
+  "split": "heldout",
+  "family": "spec_edge_cases",
+  "title": "Multi-Currency Decimal Invoice, Tax, Rounding & Credit-Note Engine"
+}
