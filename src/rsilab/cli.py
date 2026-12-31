@@ -8,7 +8,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from rsilab.ablation import parse_variants_arg, run_ablation
+from rsilab.ablation import parse_task_ids_arg, parse_variants_arg, run_ablation
 from rsilab.cli_drivers import DRIVER_NAMES, get_driver
 from rsilab.drivers import (
     DEFAULT_EXEC_MODEL,
@@ -98,6 +98,15 @@ def _parse_variants(raw: str) -> tuple[str, ...]:
         return parse_variants_arg(raw)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _parse_task_ids(raw: str) -> tuple[str, ...]:
+    try:
+        parsed = parse_task_ids_arg(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    assert parsed is not None
+    return parsed
 
 
 def _resolve_path(raw: str) -> Path:
@@ -260,6 +269,7 @@ def _cmd_ablate(args: argparse.Namespace) -> int:
         parallel=args.parallel,
         task_timeout_sec=args.task_timeout,
         variants=args.variants,
+        task_ids=args.task_ids,
     )
     print(f"Ablation complete ({summary['ablation_id']}): {summary['n_tasks']} tasks x {summary['repeats']} repeats")
     for key, row in summary["variants"].items():
@@ -424,6 +434,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=_parse_variants,
         default=None,
         help="Optional comma-separated subset of ablation variants (default: all 6).",
+    )
+    p_ablate.add_argument(
+        "--task-ids",
+        type=_parse_task_ids,
+        default=None,
+        help="Optional comma-separated subset of task IDs to evaluate (default: all tasks in suite/split).",
     )
     p_ablate.add_argument(
         "--split",

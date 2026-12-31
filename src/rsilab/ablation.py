@@ -61,6 +61,27 @@ def parse_variants_arg(raw: str | Sequence[str] | None) -> tuple[str, ...]:
     return tuple(k for k in ABLATION_ORDER if k in requested)
 
 
+def parse_task_ids_arg(raw: str | Sequence[str] | None) -> tuple[str, ...] | None:
+    """Parse and validate an optional comma-separated or sequence subset of task IDs."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        tokens = [tok.strip() for tok in raw.split(",") if tok.strip()]
+    else:
+        tokens = [str(tok).strip() for tok in raw if str(tok).strip()]
+
+    if not tokens:
+        raise ValueError("At least one task ID must be specified when --task-ids is provided")
+
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for tok in tokens:
+        if tok not in seen:
+            seen.add(tok)
+            ordered.append(tok)
+    return tuple(ordered)
+
+
 def materialize_ablation_harnesses(
     seed: HarnessSnapshot,
     evolved: HarnessSnapshot,
@@ -362,10 +383,12 @@ def run_ablation(
     parallel: int = 1,
     task_timeout_sec: int = 180,
     variants: Sequence[str] | str | None = None,
+    task_ids: Sequence[str] | str | None = None,
 ) -> dict[str, Any]:
     """Run 3-way causal ablation across selected harnesses and emit JSON, Markdown, and CSV artifacts."""
     workers = validate_parallel(parallel)
     selected = parse_variants_arg(variants)
+    requested_task_ids = parse_task_ids_arg(task_ids)
     if exec_model is None or exec_model.strip().lower() in {"", "default"}:
         resolved_exec_model = DEFAULT_EXEC_MODEL if driver.name in {"agy", "mock"} else ""
     else:
@@ -393,7 +416,16 @@ def run_ablation(
     }
 
     tasks = load_tasks(repo_root, split=split, suite=suite)
-    task_ids = [t.task_id for t in tasks]
+    if requested_task_ids is not None:
+        available_ids = {t.task_id for t in tasks}
+        unknown = [tid for tid in requested_task_ids if tid not in available_ids]
+        if unknown:
+            raise ValueError(
+                f"Unknown task ID(s) for suite '{suite}' split '{split}': {', '.join(unknown)}"
+            )
+        wanted = set(requested_task_ids)
+        tasks = [t for t in tasks if t.task_id in wanted]
+    resolved_task_ids = [t.task_id for t in tasks]
 
     raw_results: dict[str, list[AttemptResult]] = {}
     vectors: dict[str, dict[str, list[float]]] = {}
@@ -412,7 +444,7 @@ def run_ablation(
             parallel=workers,
         )
         raw_results[key] = res
-        vectors[key] = per_task_metric_vectors(res, task_ids)
+        vectors[key] = per_task_metric_vectors(res, resolved_task_ids)
         totals[key] = {
             "mean_score": overall_mean(res),
             "total_tokens": sum(r.total_tokens for r in res),
@@ -471,8 +503,8 @@ def run_ablation(
         "split": split,
         "repeats": repeats,
         "parallel": workers,
-        "n_tasks": len(task_ids),
-        "task_ids": task_ids,
+        "n_tasks": len(resolved_task_ids),
+        "task_ids": resolved_task_ids,
         "selected_variants": list(selected),
         "seed_harness": str(seed_harness_dir.resolve()),
         "textbook_harness": str(textbook_harness_dir.resolve()),

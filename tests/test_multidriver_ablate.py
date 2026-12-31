@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from rsilab import cli
-from rsilab.ablation import run_ablation
+from rsilab.ablation import parse_task_ids_arg, run_ablation
 from rsilab.cli_drivers import (
     DRIVER_NAMES,
     ClaudeDriver,
@@ -353,6 +353,65 @@ class TestMultiDriverAblateAndCodex(unittest.TestCase):
         ood = mod.compute_ood_split(raw, driver="codex")
         self.assertEqual(ood["seed"]["hh01_08"]["n"], 2)
         self.assertEqual(ood["seed"]["hh09_20"]["n"], 2)
+
+    def test_ablate_task_ids_filter_and_validation(self) -> None:
+        self.assertIsNone(parse_task_ids_arg(None))
+        self.assertEqual(
+            parse_task_ids_arg(" hh09_backup_snapshot , hh10_task_runner_dag,hh09_backup_snapshot "),
+            ("hh09_backup_snapshot", "hh10_task_runner_dag"),
+        )
+        with self.assertRaises(ValueError):
+            parse_task_ids_arg(" , ")
+        with self.assertRaises(ValueError):
+            parse_task_ids_arg([])
+
+        repo_root = find_repo_root()
+        with tempfile.TemporaryDirectory(prefix="rsilab_task_ids_") as td:
+            out_dir = Path(td) / "out"
+            rc = cli.main(
+                [
+                    "ablate",
+                    "--seed-harness",
+                    str(repo_root / "harnesses" / "h0_minimal"),
+                    "--evolved-harness",
+                    str(repo_root / "harnesses" / "h0_minimal"),
+                    "--textbook-harness",
+                    str(repo_root / "harnesses" / "textbook_baseline"),
+                    "--suite",
+                    "hard_v2",
+                    "--split",
+                    "heldout",
+                    "--task-ids",
+                    "hh09_backup_snapshot,hh20_tar_extract_guard",
+                    "--driver",
+                    "mock",
+                    "--variants",
+                    "seed",
+                    "--repeats",
+                    "1",
+                    "--out",
+                    str(out_dir),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            summary = json.loads((out_dir / "ablation_summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["n_tasks"], 2)
+            self.assertEqual(summary["task_ids"], ["hh09_backup_snapshot", "hh20_tar_extract_guard"])
+
+            with self.assertRaises(ValueError):
+                run_ablation(
+                    repo_root=repo_root,
+                    seed_harness_dir=repo_root / "harnesses" / "h0_minimal",
+                    evolved_harness_dir=repo_root / "harnesses" / "h0_minimal",
+                    textbook_harness_dir=repo_root / "harnesses" / "textbook_baseline",
+                    out_dir=Path(td) / "bad",
+                    driver=MockDriver(),
+                    suite="hard_v2",
+                    split="heldout",
+                    repeats=1,
+                    variants="seed",
+                    task_ids="hh09_backup_snapshot,nonexistent_task_id",
+                )
 
 
 if __name__ == "__main__":
