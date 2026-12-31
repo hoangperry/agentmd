@@ -1397,18 +1397,18 @@ h3 {
   .site-nav {
     order: 3;
     width: 100%;
-    gap: 12px;
+    gap: 2px 14px;
     justify-content: flex-start;
     padding-top: 6px;
     border-top: 1px solid var(--border);
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow-x: visible;
   }
 
   .site-nav a {
     font-size: 13px;
     white-space: nowrap;
-    padding: 8px 2px;
+    padding: 5px 0;
   }
 
   .theme-toggle,
