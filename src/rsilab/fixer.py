@@ -28,7 +28,7 @@ from rsilab.linter import (
     _looks_like_relative_repo_path,
     _path_exists_safely,
     _validate_candidate_file,
-    discover_instruction_files,
+    discover_instruction_file_pairs,
     lint_single_content,
     strip_fenced_code_blocks_preserve_lines,
 )
@@ -154,51 +154,26 @@ def _resolve_primary_instruction_pair(
         )
         return resolved, cand
 
-    # Validate instruction directories and discover files (rejects escaping/cyclic symlinks).
-    discovered = discover_instruction_files(root_resolved)
-    if not discovered:
+    # Discover validated (resolved_abs, lexical_cand) pairs using the shared linter
+    # predicate and _SKIP_DIRS (never matching unrelated non-instruction files or symlinks).
+    pairs = discover_instruction_file_pairs(root_resolved)
+    if not pairs:
         raise FileNotFoundError(
             "No instruction files discovered in repository "
             "(expected AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules, "
             ".cursor/rules/*.mdc, or .github/copilot-instructions.md)."
         )
 
-    # Check root-level canonical priority candidates WITHOUT dereferencing leaf symlinks first.
+    by_lexical = {lex.relative_to(root_resolved).as_posix(): (res, lex) for res, lex in pairs}
     for pref in _PRIMARY_PRIORITY:
-        cand = root_resolved / Path(*PurePosixPath(pref).parts)
-        if cand.is_symlink() or cand.exists():
-            resolved = _validate_candidate_file(
-                root_resolved,
-                cand,
-                label=f"instruction file {pref!r}",
-            )
-            return resolved, cand
+        if pref in by_lexical:
+            return by_lexical[pref]
+    for rel_key in sorted(by_lexical.keys()):
+        if rel_key.startswith(".cursor/rules/") and rel_key.endswith(".mdc"):
+            return by_lexical[rel_key]
 
-    # Next prefer .cursor/rules/*.mdc without dereferencing leaf symlinks.
-    rules_dir = root_resolved / ".cursor" / "rules"
-    if rules_dir.is_dir() and not rules_dir.is_symlink():
-        for cand in sorted(rules_dir.iterdir(), key=lambda p: p.name):
-            if cand.name.endswith(".mdc") and (cand.is_symlink() or cand.is_file()):
-                resolved = _validate_candidate_file(
-                    root_resolved,
-                    cand,
-                    label=f"instruction file {cand.relative_to(root_resolved).as_posix()!r}",
-                )
-                return resolved, cand
-
-    # Fallback for nested instruction files: locate un-resolved lexical candidate matching first discovered.
-    first_resolved = discovered[0]
-    for dirpath, dirnames, filenames in os.walk(root_resolved, topdown=True, followlinks=False):
-        dirnames[:] = sorted(d for d in dirnames if not (Path(dirpath) / d).is_symlink())
-        for fname in sorted(filenames):
-            cand = Path(dirpath) / fname
-            if cand.is_symlink() or cand.is_file():
-                try:
-                    if cand.resolve(strict=True) == first_resolved:
-                        return first_resolved, cand
-                except OSError:
-                    continue
-    return first_resolved, first_resolved
+    first_lex_key = min(by_lexical.keys())
+    return by_lexical[first_lex_key]
 
 
 def resolve_primary_instruction_file(

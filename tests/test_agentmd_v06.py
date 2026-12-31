@@ -1022,6 +1022,70 @@ class TestWave2SecurityAndPolishRegressions(unittest.TestCase):
             self.assertIn("symlink", err.lower())
             self.assertEqual(real_file.read_text(encoding="utf-8"), real_text)
 
+    def test_b3_r1_nested_instruction_symlinks_refused_without_mutating_targets(self) -> None:
+        raw_content = "# Shared Doc\n- Read every file in the workspace.\n"
+        cases = (
+            ("packages/app/AGENTS.md", "README.md", Path("../../README.md")),
+            ("z/AGENTS.md", "a/REAL.md", Path("../a/REAL.md")),
+            ("sub/AGENTS.md", "sub/00_REAL.md", Path("00_REAL.md")),
+        )
+        for link_rel, target_rel, link_target in cases:
+            with self.subTest(link=link_rel, target=target_rel):
+                with tempfile.TemporaryDirectory() as td:
+                    repo = Path(td).resolve()
+                    target_file = repo / target_rel
+                    target_file.parent.mkdir(parents=True, exist_ok=True)
+                    target_file.write_text(raw_content, encoding="utf-8")
+
+                    link_file = repo / link_rel
+                    link_file.parent.mkdir(parents=True, exist_ok=True)
+                    os.symlink(link_target, link_file)
+
+                    with self.assertRaises(ValueError):
+                        fix_instruction_file(repo, file_path=None, mode="write")
+                    self.assertEqual(target_file.read_text(encoding="utf-8"), raw_content)
+
+    def test_b3_r2_legitimate_nested_file_succeeds_alongside_unrelated_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td).resolve()
+            nested = repo / "packages" / "app" / "AGENTS.md"
+            nested.parent.mkdir(parents=True, exist_ok=True)
+            nested.write_text(
+                "# App Guide\n- Read every file in the workspace.\n- Run `pytest -q`.\n",
+                encoding="utf-8",
+            )
+            # Unrelated earlier-sorting symlink pointing at the legitimate nested instruction file
+            os.symlink(Path("packages/app/AGENTS.md"), repo / "a_link.md")
+
+            res = fix_instruction_file(repo, file_path=None, mode="write")
+            self.assertTrue(res["changed"])
+            self.assertEqual(res["wrote_file"], "packages/app/AGENTS.md")
+            updated = nested.read_text(encoding="utf-8")
+            self.assertNotIn("Read every file", updated)
+            self.assertIn("Run `pytest -q`.", updated)
+
+    def test_b3_nested_escaping_and_cyclic_instruction_symlinks_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td).resolve()
+            outside = base / "outside_secret.md"
+            outside.write_text("# Secret\n- Read every file.\n", encoding="utf-8")
+
+            # Nested escaping symlink
+            repo_esc = base / "repo_esc"
+            (repo_esc / "packages" / "app").mkdir(parents=True)
+            os.symlink(outside, repo_esc / "packages" / "app" / "AGENTS.md")
+            with self.assertRaises(ValueError):
+                fix_instruction_file(repo_esc, file_path=None, mode="write")
+            self.assertEqual(outside.read_text(encoding="utf-8"), "# Secret\n- Read every file.\n")
+
+            # Nested cyclic symlink
+            repo_cyc = base / "repo_cyc"
+            (repo_cyc / "packages" / "app").mkdir(parents=True)
+            cyc = repo_cyc / "packages" / "app" / "AGENTS.md"
+            os.symlink(cyc, cyc)
+            with self.assertRaises(ValueError):
+                fix_instruction_file(repo_cyc, file_path=None, mode="write")
+
     def test_b4_peer_file_drift_false_for_cleanly_synced_repo_and_true_for_tampered_or_divergent(self) -> None:
         mod = _load_audit_module()
         with tempfile.TemporaryDirectory() as td:

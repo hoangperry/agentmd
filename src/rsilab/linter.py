@@ -392,17 +392,17 @@ def _validate_candidate_file(repo_root: Path, candidate: Path, *, label: str) ->
     return resolved
 
 
-def discover_instruction_files(
+def discover_instruction_file_pairs(
     repo_path: Path,
     explicit_files: Sequence[str | Path] | None = None,
-) -> list[Path]:
-    """Auto-discover or validate explicit instruction files safely inside repo_path."""
+) -> list[tuple[Path, Path]]:
+    """Auto-discover or validate explicit instruction files, returning (resolved_abs, lexical_path) pairs."""
     repo_root = repo_path.resolve()
     if not repo_root.is_dir():
         raise FileNotFoundError(f"Repository path does not exist or is not a directory: {repo_root}")
 
     if explicit_files:
-        found: list[Path] = []
+        found: list[tuple[Path, Path]] = []
         seen: set[Path] = set()
         for raw in explicit_files:
             raw_path = Path(raw)
@@ -414,7 +414,7 @@ def discover_instruction_files(
             )
             if validated not in seen:
                 seen.add(validated)
-                found.append(validated)
+                found.append((validated, cand))
         return found
 
     # Validate well-known instruction directories explicitly before os.walk so
@@ -432,7 +432,7 @@ def discover_instruction_files(
                 f"Symlink component disallowed in instruction directory: {special_rel!r}"
             )
 
-    discovered: list[Path] = []
+    discovered: list[tuple[Path, Path]] = []
     seen_resolved: set[Path] = set()
 
     for dirpath, dirnames, filenames in os.walk(repo_root, topdown=True, followlinks=False):
@@ -508,10 +508,29 @@ def discover_instruction_files(
                 raise ValueError(f"Unreadable or broken instruction symlink: {rel_posix!r}")
             if resolved not in seen_resolved:
                 seen_resolved.add(resolved)
-                discovered.append(resolved)
+                discovered.append((resolved, fpath))
 
-    discovered.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+    discovered.sort(
+        key=lambda pair: (
+            pair[0].relative_to(repo_root).as_posix(),
+            pair[1].relative_to(repo_root).as_posix(),
+        )
+    )
     return discovered
+
+
+def discover_instruction_files(
+    repo_path: Path,
+    explicit_files: Sequence[str | Path] | None = None,
+) -> list[Path]:
+    """Auto-discover or validate explicit instruction files safely inside repo_path."""
+    return [
+        resolved
+        for resolved, _ in discover_instruction_file_pairs(
+            repo_path,
+            explicit_files=explicit_files,
+        )
+    ]
 
 
 def strip_fenced_code_blocks_preserve_lines(text: str) -> tuple[str, list[bool]]:
