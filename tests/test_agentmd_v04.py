@@ -813,6 +813,95 @@ class TestRepoTasksAndSecurity(unittest.TestCase):
             self.assertEqual((ws / "AGENTS.md").read_text(encoding="utf-8"), "# Candidate Only\n")
             self.assertEqual((ws / "README.md").read_text(encoding="utf-8"), readme_body)
 
+    def test_cyclic_symlinks_rejected_and_dangling_intra_root_allowed(self) -> None:
+        """Cyclic symlinks must raise ValueError in both tar and copytree paths; valid dangling intra-root symlinks pass."""
+        def _tar_syms(pairs: list[tuple[str, str]]) -> bytes:
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w") as tf:
+                for name, target in pairs:
+                    ti = tarfile.TarInfo(name=name)
+                    ti.type = tarfile.SYMTYPE
+                    ti.linkname = target
+                    tf.addfile(ti)
+            return buf.getvalue()
+
+        # 1) Tar extraction: mutual cycle, self-loop, and indirect cycle all rejected
+        for label, pairs in (
+            ("mutual", [("a", "b"), ("b", "a")]),
+            ("self_loop", [("s1", "s1")]),
+            ("indirect", [("a", "b"), ("b", "a"), ("through", "a/missing")]),
+        ):
+            with tempfile.TemporaryDirectory() as td:
+                with self.assertRaises(ValueError, msg=f"Tar cycle {label} should raise ValueError"):
+                    safe_extract_tar_bytes(_tar_syms(pairs), Path(td) / "ws")
+
+        # Valid dangling intra-root symlink in tar is accepted cleanly
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "ws_dangling"
+            safe_extract_tar_bytes(_tar_syms([("dangling", "missing_inside.txt")]), dest)
+            self.assertTrue((dest / "dangling").is_symlink())
+            self.assertEqual(os.readlink(dest / "dangling"), "missing_inside.txt")
+
+        # 2) Non-git copytree fallback: mutual, self-loop, indirect cycles rejected; valid dangling allowed
+        for label, pairs in (
+            ("mutual", [("a", "b"), ("b", "a")]),
+            ("self_loop", [("s1", "s1")]),
+            ("indirect", [("a", "b"), ("b", "a"), ("through", "a/missing")]),
+        ):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                repo = root / f"plain_{label}"
+                repo.mkdir()
+                (repo / "AGENTS.md").write_text("# Hi\n", encoding="utf-8")
+                for name, target in pairs:
+                    os.symlink(target, repo / name)
+                mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+                manifest = load_repo_manifest(mpath)
+                with self.assertRaises(ValueError, msg=f"Copytree cycle {label} should raise ValueError"):
+                    materialize_repo_workspace(
+                        manifest,
+                        manifest.tasks[0],
+                        root / "ws",
+                        candidate_markdown="# Cand\n",
+                    )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = root / "plain_dangling"
+            repo.mkdir()
+            (repo / "AGENTS.md").write_text("# Hi\n", encoding="utf-8")
+            os.symlink("missing_inside.txt", repo / "dangling")
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            ws = root / "ws_ok"
+            materialize_repo_workspace(manifest, manifest.tasks[0], ws, candidate_markdown="# Cand\n")
+            self.assertTrue((ws / "dangling").is_symlink())
+
+    def test_tar_regular_file_colliding_with_existing_directory_raises(self) -> None:
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            ti_dir = tarfile.TarInfo(name="foo")
+            ti_dir.type = tarfile.DIRTYPE
+            tf.addfile(ti_dir)
+            ti_file = tarfile.TarInfo(name="foo")
+            ti_file.size = 4
+            tf.addfile(ti_file, io.BytesIO(b"data"))
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(buf.getvalue(), Path(td) / "ws")
+
+    def test_verify_repo_manifest_rejects_escaping_symlink_target_file(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            outside = root / "outside_agents.md"
+            outside.write_text("# Outside\n", encoding="utf-8")
+            repo = _make_temp_git_repo(root)
+            (repo / "AGENTS.md").unlink()
+            os.symlink(str(outside), repo / "AGENTS.md")
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            with self.assertRaises(ValueError):
+                verify_repo_manifest(mpath, dry_run=True)
+
     def test_copytree_fallback_rejects_escaping_symlink(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

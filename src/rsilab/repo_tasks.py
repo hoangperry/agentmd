@@ -122,6 +122,20 @@ def _assert_within_root(base_root: Path, candidate: Path, *, label: str) -> Path
     return cand_resolved
 
 
+def _validate_symlink_within_root(root: Path, link_path: Path, label: str) -> None:
+    """Detect symlink cycles via strict=True probe and verify containment within root."""
+    try:
+        link_path.resolve(strict=True)
+    except FileNotFoundError:
+        # Allow valid dangling intra-root symlinks whose containment is verified below.
+        pass
+    except (RuntimeError, OSError) as exc:
+        raise ValueError(
+            f"Unresolvable or cyclic symlink for {label}: {exc}"
+        ) from exc
+    _assert_within_root(root, link_path, label=label)
+
+
 def _validate_cmd_list(cmd: Any, *, label: str, required: bool = False) -> list[str] | None:
     if cmd is None:
         if required:
@@ -405,6 +419,10 @@ def safe_extract_tar_bytes(tar_bytes: bytes, dest_dir: Path) -> None:
                     raise ValueError(
                         f"Refusing to write regular tar file through symlink: {rel.as_posix()!r}"
                     )
+                if out_path.is_dir():
+                    raise ValueError(
+                        f"Refusing to overwrite directory with regular tar file: {rel.as_posix()!r}"
+                    )
                 _assert_within_root(dest_root, out_path, label="tar file")
                 extracted = tf.extractfile(member)
                 if extracted is not None:
@@ -458,16 +476,11 @@ def safe_extract_tar_bytes(tar_bytes: bytes, dest_dir: Path) -> None:
                         raise ValueError(
                             f"Disallowed extracted symlink: {rel_entry!r} -> {link_target!r}"
                         )
-                    try:
-                        _assert_within_root(
-                            dest_root,
-                            entry_path,
-                            label=f"extracted symlink {rel_entry!r}",
-                        )
-                    except (RuntimeError, OSError) as exc:
-                        raise ValueError(
-                            f"Unresolvable or cyclic symlink in archive: {rel_entry!r} -> {link_target!r}"
-                        ) from exc
+                    _validate_symlink_within_root(
+                        dest_root,
+                        entry_path,
+                        label=f"extracted symlink {rel_entry!r}",
+                    )
 
 
 def _safe_copy_repo(src_root: Path, dest_dir: Path) -> None:
@@ -494,7 +507,16 @@ def _safe_copy_repo(src_root: Path, dest_dir: Path) -> None:
                 continue
             child_path = cur / dname
             if child_path.is_symlink():
-                _assert_within_root(src_resolved, child_path, label=f"symlink dir {child_rel}")
+                target_link = os.readlink(child_path)
+                if not target_link or os.path.isabs(target_link) or "\x00" in target_link:
+                    raise ValueError(
+                        f"Escaping absolute symlink dir in source repo: {child_rel!r} -> {target_link!r}"
+                    )
+                _validate_symlink_within_root(
+                    src_resolved,
+                    child_path,
+                    label=f"symlink dir {child_rel}",
+                )
                 continue
             kept_dirs.append(dname)
         dirnames[:] = sorted(kept_dirs)
@@ -508,11 +530,15 @@ def _safe_copy_repo(src_root: Path, dest_dir: Path) -> None:
             dst_file = target_dir / fname
             if src_file.is_symlink():
                 target_link = os.readlink(src_file)
-                if os.path.isabs(target_link):
+                if not target_link or os.path.isabs(target_link) or "\x00" in target_link:
                     raise ValueError(
                         f"Escaping absolute symlink in source repo: {child_rel!r} -> {target_link!r}"
                     )
-                _assert_within_root(src_resolved, src_file, label=f"symlink {child_rel}")
+                _validate_symlink_within_root(
+                    src_resolved,
+                    src_file,
+                    label=f"symlink {child_rel}",
+                )
                 os.symlink(target_link, dst_file)
             else:
                 st = src_file.lstat()
@@ -1136,7 +1162,17 @@ def verify_repo_manifest(
 ) -> dict[str, Any]:
     """Validate a Schema 1.0 manifest and optionally execute verify_cmd in isolated temp workspaces."""
     manifest = load_repo_manifest(tasks_path)
-    target_src = manifest.repo_path / Path(*PurePosixPath(manifest.target_file).parts)
+    target_rel = validate_relative_path(manifest.target_file, label="target_file")
+    target_src = _assert_no_symlink_ancestors(
+        manifest.repo_path,
+        target_rel,
+        label="target_file",
+        include_leaf=False,
+    )
+    if target_src.is_symlink():
+        _validate_symlink_within_root(manifest.repo_path, target_src, label="target_file")
+    if target_src.exists() or target_src.is_symlink():
+        _assert_within_root(manifest.repo_path, target_src, label="target_file")
     target_exists = target_src.is_file()
     candidate_md = (
         target_src.read_text(encoding="utf-8")
