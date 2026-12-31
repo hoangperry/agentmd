@@ -1668,9 +1668,13 @@ def _escape_github_message(value: str) -> str:
     )
 
 
+_WIN_DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
+
+
 def _safe_github_rel_path(raw_file: str) -> str:
     """Ensure GitHub annotation file paths are safe POSIX relative paths without host leakage."""
-    normalized = str(raw_file or "").replace("\\", "/").lstrip("/")
+    normalized = str(raw_file or "").replace("\\", "/")
+    normalized = _WIN_DRIVE_PREFIX_RE.sub("", normalized).lstrip("/")
     parts = [p for p in PurePosixPath(normalized).parts if p not in {"", ".", "..", "/"}]
     return "/".join(parts) if parts else "AGENTS.md"
 

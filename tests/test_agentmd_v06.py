@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 import importlib.util
@@ -14,6 +15,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from rsilab import __version__
 from rsilab.agentmd_cli import main as agentmd_main
@@ -851,6 +853,301 @@ class TestWildCorpusAuditEngine(unittest.TestCase):
             self.assertEqual(by_id["missing"]["status"], "error")
             self.assertEqual(by_id["drift"]["peer_file_drift"], "True")
             self.assertEqual(by_id["empty"]["has_instructions"], "False")
+
+
+# ---------------------------------------------------------------------------
+# 6. Wave 2 Blind Security & Correctness Regression Suite (B1-B5, P1-P2)
+# ---------------------------------------------------------------------------
+
+
+class TestWave2SecurityAndPolishRegressions(unittest.TestCase):
+    def test_b1_validate_out_destination_blocks_repo_alias_and_external_symlink_ancestors(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base_real = Path(td).resolve()
+            outside = base_real / "outside_dir"
+            outside.mkdir()
+            repo = base_real / "repo"
+            repo.mkdir()
+            (repo / "AGENTS.md").write_text(
+                "# Clean\n- Read every file in the workspace.\n",
+                encoding="utf-8",
+            )
+            os.symlink(outside, repo / "sym_parent_in_repo")
+            os.symlink(outside, base_real / "ext_sym_parent")
+
+            # Case 1a (repo alias via /tmp -> /private/tmp on macOS, or via symlinked prefix):
+            if sys.platform == "darwin" and str(base_real).startswith("/private/var/"):
+                alias_repo = Path("/" + str(base_real).removeprefix("/private/")) / "repo"
+            elif sys.platform == "darwin" and str(base_real).startswith("/private/tmp/"):
+                alias_repo = Path("/" + str(base_real).removeprefix("/private/")) / "repo"
+            else:
+                alias_repo = repo
+            with self.assertRaises(ValueError):
+                fix_instruction_file(
+                    repo.resolve(),
+                    file_path="AGENTS.md",
+                    mode="out",
+                    out_path=str(alias_repo / "sym_parent_in_repo" / "out.md"),
+                )
+
+            # Case 1b (explicit macOS /tmp alias when repo is under /private/tmp):
+            if sys.platform == "darwin" and Path("/tmp").is_symlink():
+                with tempfile.TemporaryDirectory(dir="/tmp") as td_tmp:
+                    tmp_base = Path(td_tmp)
+                    tmp_out = tmp_base / "outside_dir"
+                    tmp_repo = tmp_base / "repo"
+                    tmp_out.mkdir()
+                    tmp_repo.mkdir()
+                    (tmp_repo / "AGENTS.md").write_text("# A\n- Read every file.\n", encoding="utf-8")
+                    os.symlink(tmp_out, tmp_repo / "sym_parent_in_repo")
+                    with self.assertRaises(ValueError):
+                        fix_instruction_file(
+                            tmp_repo.resolve(),
+                            file_path="AGENTS.md",
+                            mode="out",
+                            out_path=str(tmp_repo / "sym_parent_in_repo" / "out.md"),
+                        )
+                    self.assertFalse((tmp_out / "out.md").exists())
+                    # Valid non-symlink in-repo path via /tmp alias still succeeds as in-repo write:
+                    ok_res = fix_instruction_file(
+                        tmp_repo.resolve(),
+                        file_path="AGENTS.md",
+                        mode="out",
+                        out_path=str(tmp_repo / "sub" / "fixed.md"),
+                    )
+                    self.assertEqual(ok_res["wrote_file"], "sub/fixed.md")
+                    self.assertTrue((tmp_repo / "sub" / "fixed.md").is_file())
+
+            # Case 2 (external symlinked parent):
+            with self.assertRaises(ValueError):
+                fix_instruction_file(
+                    repo,
+                    file_path="AGENTS.md",
+                    mode="out",
+                    out_path=str(base_real / "ext_sym_parent" / "out_via_sym.md"),
+                )
+
+            # Case 3 (external symlinked grandparent with nonexistent subdir):
+            with self.assertRaises(ValueError):
+                fix_instruction_file(
+                    repo,
+                    file_path="AGENTS.md",
+                    mode="out",
+                    out_path=str(base_real / "ext_sym_parent" / "nested" / "out_nested.md"),
+                )
+
+            self.assertFalse((outside / "out.md").exists())
+            self.assertFalse((outside / "out_via_sym.md").exists())
+            self.assertFalse((outside / "nested" / "out_nested.md").exists())
+
+    def test_b2_audit_wild_corpus_blocks_cache_dir_symlink_escapes_offline_and_fetch(self) -> None:
+        mod = _load_audit_module()
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td).resolve()
+            victim_read = base / "victim_outside_cache"
+            victim_read.mkdir()
+            (victim_read / "AGENTS.md").write_text("# Secret External\n- Keep secret.\n", encoding="utf-8")
+
+            # B2-i: Offline cache `repos/<id>` symlink escape must fail as status="error" (zero external read)
+            cache_offline = base / "cache_offline_sym"
+            (cache_offline / "repos").mkdir(parents=True)
+            os.symlink(victim_read, cache_offline / "repos" / "evil_repo")
+            manifest = base / "manifest.json"
+            manifest.write_text(
+                json.dumps([{"id": "evil_repo", "repo": "acme/evil", "category": "sec"}]),
+                encoding="utf-8",
+            )
+            out_dir = base / "out_offline"
+            digest = mod.run_wild_corpus_audit(manifest, out_dir=out_dir, cache_dir=cache_offline)
+            self.assertEqual(digest["n_repos_ok"], 0)
+            self.assertEqual(digest["n_repos_error"], 1)
+            self.assertEqual(digest["repos"][0]["status"], "error")
+            self.assertEqual(digest["repos"][0]["n_files"], 0)
+
+            # Prepare mocked gh api payload for fetch tests
+            fake_content = base64.b64encode(b"# Fetched\n- Rule.\n").decode("ascii")
+
+            def _fake_gh_api(endpoint: str, *, timeout: int = 30):
+                if "/git/trees/" in endpoint:
+                    return {"tree": [{"path": "AGENTS.md", "mode": "100644", "type": "blob"}]}
+                return {"type": "file", "content": fake_content}
+
+            # B2-ii: Fetch `repos` symlink escape must raise ValueError with zero external writes
+            victim_write = base / "victim_write_dir"
+            victim_write.mkdir()
+            cache_fetch = base / "cache_fetch_sym"
+            cache_fetch.mkdir()
+            os.symlink(victim_write, cache_fetch / "repos")
+            with mock.patch.object(mod, "_gh_api_json", side_effect=_fake_gh_api):
+                with self.assertRaises(ValueError):
+                    mod.fetch_github_repo_to_cache(
+                        {"id": "pwn_repo", "repo": "acme/pwn", "default_branch": "main"},
+                        cache_dir=cache_fetch,
+                        delay_ms=0,
+                    )
+            self.assertFalse((victim_write / "pwn_repo").exists())
+
+            # B2-iii: Fetch `_meta` symlink escape must raise ValueError with zero external writes
+            victim_meta = base / "victim_meta_dir"
+            victim_meta.mkdir()
+            cache_meta = base / "cache_meta_sym"
+            cache_meta.mkdir()
+            os.symlink(victim_meta, cache_meta / "_meta")
+            with mock.patch.object(mod, "_gh_api_json", side_effect=_fake_gh_api):
+                with self.assertRaises(ValueError):
+                    mod.fetch_github_repo_to_cache(
+                        {"id": "meta_pwn", "repo": "acme/pwn", "default_branch": "main"},
+                        cache_dir=cache_meta,
+                        delay_ms=0,
+                    )
+            self.assertFalse((victim_meta / "meta_pwn.json").exists())
+
+    def test_b3_fix_write_refuses_auto_discovered_intra_repo_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td).resolve()
+            (repo / "docs").mkdir()
+            real_text = "# Real Doc\n- Read every file in the workspace.\n"
+            real_file = repo / "docs" / "REAL.md"
+            real_file.write_text(real_text, encoding="utf-8")
+            os.symlink(Path("docs/REAL.md"), repo / "AGENTS.md")
+
+            # Auto-discovery (file_path=None) with --write MUST refuse and keep docs/REAL.md untouched!
+            with self.assertRaises(ValueError):
+                fix_instruction_file(repo, file_path=None, mode="write")
+            self.assertEqual(real_file.read_text(encoding="utf-8"), real_text)
+
+            # Same via CLI `agentmd fix --repo <repo> --write`
+            rc, _, err = _run_cli(["fix", "--repo", str(repo), "--write"])
+            self.assertEqual(rc, 1)
+            self.assertIn("symlink", err.lower())
+            self.assertEqual(real_file.read_text(encoding="utf-8"), real_text)
+
+    def test_b4_peer_file_drift_false_for_cleanly_synced_repo_and_true_for_tampered_or_divergent(self) -> None:
+        mod = _load_audit_module()
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td).resolve()
+
+            # Repo 1: Cleanly synced across all 4 targets via `agentmd sync --write --all`
+            r_synced = base / "fx_synced"
+            r_synced.mkdir()
+            (r_synced / "AGENTS.md").write_text(
+                "# Canonical Guide\n"
+                "## Turn Budget\n"
+                "- Aim for 4-6 turns, batch edits, and stop immediately when green.\n",
+                encoding="utf-8",
+            )
+            sync_repository(r_synced, select_all=True, mode="write")
+
+            # Repo 2: Synced, then managed body tampered without touching header sha256
+            r_tampered = base / "fx_tampered"
+            r_tampered.mkdir()
+            (r_tampered / "AGENTS.md").write_text(
+                "# Canonical Guide\n- Keep patches minimal.\n",
+                encoding="utf-8",
+            )
+            sync_repository(r_tampered, targets="claude", mode="write")
+            claude_t = r_tampered / "CLAUDE.md"
+            claude_t.write_text(
+                claude_t.read_text(encoding="utf-8").replace("Keep patches minimal.", "TAMPERED RULE."),
+                encoding="utf-8",
+            )
+
+            # Repo 3: Genuinely divergent unmanaged peers
+            r_div = base / "fx_divergent"
+            r_div.mkdir()
+            (r_div / "AGENTS.md").write_text("# A\n- Rule Alpha.\n", encoding="utf-8")
+            (r_div / "CLAUDE.md").write_text("# B\n- Rule Beta.\n", encoding="utf-8")
+
+            # Check synced-only manifest -> peer_file_drift == False, peer_file_drift_rate == 0.0
+            m_sync = base / "m_sync.json"
+            m_sync.write_text(
+                json.dumps([{"id": "synced", "path": str(r_synced), "category": "clean"}]),
+                encoding="utf-8",
+            )
+            d_sync = mod.run_wild_corpus_audit(m_sync, out_dir=base / "out_sync")
+            self.assertEqual(d_sync["n_multi_file_repos"], 1)
+            self.assertEqual(d_sync["n_peer_drift_repos"], 0)
+            self.assertEqual(d_sync["peer_file_drift_rate"], 0.0)
+            self.assertFalse(d_sync["repos"][0]["peer_file_drift"])
+
+            # Check combined manifest (1 clean synced + 1 tampered + 1 divergent -> 2/3 drifted)
+            m_all = base / "m_all.json"
+            m_all.write_text(
+                json.dumps(
+                    [
+                        {"id": "synced", "path": str(r_synced), "category": "clean"},
+                        {"id": "tampered", "path": str(r_tampered), "category": "tampered"},
+                        {"id": "divergent", "path": str(r_div), "category": "drift"},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            d_all = mod.run_wild_corpus_audit(m_all, out_dir=base / "out_all")
+            by_id = {r["id"]: r for r in d_all["repos"]}
+            self.assertFalse(by_id["synced"]["peer_file_drift"])
+            self.assertTrue(by_id["tampered"]["peer_file_drift"])
+            self.assertTrue(by_id["divergent"]["peer_file_drift"])
+            self.assertEqual(d_all["n_multi_file_repos"], 3)
+            self.assertEqual(d_all["n_peer_drift_repos"], 2)
+            self.assertEqual(d_all["peer_file_drift_rate"], 66.67)
+
+    def test_b5_strict_github_slug_and_branch_validation(self) -> None:
+        mod = _load_audit_module()
+        with tempfile.TemporaryDirectory() as td:
+            cache_dir = Path(td) / "cache"
+            for bad_slug in ("./repo", "owner/.", "owner/..", "-X/repo", "--help/repo", "owner-/repo", "owner/-bad"):
+                with self.assertRaises(ValueError, msg=f"Should reject slug {bad_slug!r}"):
+                    mod.fetch_github_repo_to_cache(
+                        {"id": "bad", "repo": bad_slug, "default_branch": "main"},
+                        cache_dir=cache_dir,
+                        delay_ms=0,
+                    )
+            for bad_branch in (".", "..", "a/../b", "a/./b", "-main", "/main", "main/", "main.lock", "a//b"):
+                with self.assertRaises(ValueError, msg=f"Should reject branch {bad_branch!r}"):
+                    mod.fetch_github_repo_to_cache(
+                        {"id": "bad", "repo": "owner/repo", "default_branch": bad_branch},
+                        cache_dir=cache_dir,
+                        delay_ms=0,
+                    )
+            # Valid slugs and branches pass validator helpers
+            self.assertEqual(mod._validate_github_repo_slug("octo-cat/my.repo_1"), "octo-cat/my.repo_1")
+            self.assertEqual(mod._validate_github_branch("release/v1.0", repo_slug="octo-cat/my.repo_1"), "release/v1.0")
+
+    def test_p1_format_lint_github_strips_windows_drive_prefix(self) -> None:
+        synthetic_report = {
+            "findings": [
+                {
+                    "rule_id": "AMD002",
+                    "rule_name": "checklist-tax",
+                    "severity": "warning",
+                    "file": r"C:\Users\victim\AGENTS.md",
+                    "line": 3,
+                    "message": "Checklist directive.",
+                    "suggestion": "Trim.",
+                }
+            ]
+        }
+        rendered = format_lint_github(synthetic_report)
+        self.assertNotIn("C%3A", rendered)
+        self.assertNotIn("C:", rendered)
+        self.assertIn("file=Users/victim/AGENTS.md,line=3,", rendered)
+
+    def test_p2_duplicate_heading_survives_when_second_section_has_remaining_bullets(self) -> None:
+        raw = (
+            "# Project Guide\n\n"
+            "## Rules\n"
+            "- Read every file in the workspace.\n\n"
+            "## Rules\n"
+            "- Run `pytest -q` once before committing.\n"
+        )
+        fixed, _ = fix_markdown_text(raw, rules="AMD002,AMD006")
+        self.assertIn("## Rules\n", fixed)
+        self.assertIn("- Run `pytest -q` once before committing.", fixed)
+        self.assertNotIn("Read every file", fixed)
+        self.assertEqual(fixed.count("## Rules"), 1)
+        # Strict idempotency
+        fixed2, _ = fix_markdown_text(fixed, rules="AMD002,AMD006")
+        self.assertEqual(fixed2, fixed)
 
 
 if __name__ == "__main__":

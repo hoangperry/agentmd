@@ -35,15 +35,30 @@ if _REPO_SRC.is_dir() and str(_REPO_SRC) not in sys.path:
     sys.path.insert(0, str(_REPO_SRC))
 
 from rsilab import __version__
-from rsilab.fixer import atomic_write_text, fix_instruction_file
+from rsilab.fixer import (
+    _is_allowed_darwin_root_alias,
+    atomic_write_text,
+    fix_instruction_file,
+)
 from rsilab.linter import LINT_RULES, discover_instruction_files, lint_repository
-from rsilab.repo_tasks import _safe_mkdir_parents, validate_relative_path
-from rsilab.syncer import compute_body_sha256, normalize_canonical_body
+from rsilab.repo_tasks import (
+    _assert_no_symlink_ancestors,
+    _assert_within_root,
+    _safe_mkdir_parents,
+    validate_relative_path,
+)
+from rsilab.syncer import (
+    _parse_managed_markers,
+    _split_yaml_frontmatter,
+    compute_body_sha256,
+    normalize_canonical_body,
+)
 
 CORPUS_SCHEMA_VERSION = "1.0"
 RULE_IDS: tuple[str, ...] = tuple(r.rule_id for r in LINT_RULES)
 
-_GH_REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+_GH_OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+_GH_REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 _INSTRUCTION_BASENAMES: frozenset[str] = frozenset(
     {"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules"}
@@ -234,6 +249,113 @@ def filter_safe_remote_tree_entries(tree_items: list[dict[str, Any]]) -> tuple[l
     return selected, sorted(shallow_index), rejected
 
 
+def _validate_github_repo_slug(repo_slug: str) -> str:
+    """Strictly validate GitHub owner/repo slug (no dot segments or leading/trailing hyphens)."""
+    cleaned = (repo_slug or "").strip()
+    parts = cleaned.split("/")
+    if len(parts) != 2:
+        raise ValueError(f"Invalid GitHub repo slug: {repo_slug!r}")
+    owner, repo = parts
+    if not _GH_OWNER_RE.fullmatch(owner):
+        raise ValueError(f"Invalid GitHub owner in slug: {repo_slug!r}")
+    if (
+        not _GH_REPO_NAME_RE.fullmatch(repo)
+        or repo in {".", ".."}
+        or repo.startswith("-")
+    ):
+        raise ValueError(f"Invalid GitHub repository name in slug: {repo_slug!r}")
+    return f"{owner}/{repo}"
+
+
+def _validate_github_branch(branch: str, *, repo_slug: str) -> str:
+    """Strictly validate git branch name (reject dot segments, empty segments, leading - or /, .lock)."""
+    cleaned = (branch or "").strip()
+    if (
+        not cleaned
+        or not _BRANCH_RE.fullmatch(cleaned)
+        or cleaned.startswith(("-", "/"))
+        or cleaned.endswith(("/", ".lock"))
+        or "//" in cleaned
+    ):
+        raise ValueError(f"Invalid default_branch for {repo_slug!r}: {branch!r}")
+    segments = cleaned.split("/")
+    if any(seg in {"", ".", ".."} or ".." in seg for seg in segments):
+        raise ValueError(f"Invalid default_branch for {repo_slug!r}: {branch!r}")
+    return cleaned
+
+
+def _validate_cache_root(cache_dir: Path, *, create: bool = False) -> Path:
+    """Strictly validate --cache-dir against cyclic/escaping symlinks before any read or write."""
+    raw = cache_dir if cache_dir.is_absolute() else (Path.cwd() / cache_dir)
+    if "\x00" in str(raw):
+        raise ValueError("Invalid --cache-dir: NUL byte disallowed")
+
+    parts = raw.parts
+    if not parts or any(p == ".." for p in parts[1:]):
+        raise ValueError(f"Invalid --cache-dir path: {cache_dir!r}")
+
+    cur = Path(parts[0])
+    for part in parts[1:]:
+        if part in {"", ".", ".."}:
+            raise ValueError(f"Invalid --cache-dir path component: {part!r}")
+        cur = cur / part
+        if cur.is_symlink():
+            if _is_allowed_darwin_root_alias(cur):
+                cur = cur.resolve(strict=True)
+                continue
+            try:
+                cur.resolve(strict=True)
+            except FileNotFoundError:
+                pass
+            except (RuntimeError, OSError) as exc:
+                raise ValueError(f"Unresolvable or cyclic symlink in --cache-dir: {exc}") from exc
+            raise ValueError(f"Symlink component disallowed in --cache-dir: {cur}")
+        if cur.exists() and not cur.is_dir():
+            raise ValueError(f"--cache-dir path component is not a directory: {cur}")
+
+    if create and not cur.exists():
+        cur.mkdir(parents=True, exist_ok=True)
+
+    if cur.exists():
+        try:
+            resolved = cur.resolve(strict=True)
+        except (RuntimeError, OSError) as exc:
+            raise ValueError(f"Unresolvable or cyclic symlink for --cache-dir: {exc}") from exc
+        if not resolved.is_dir():
+            raise ValueError(f"--cache-dir is not a directory: {resolved}")
+        return resolved
+    return cur
+
+
+def _validate_cache_subpath(
+    cache_root: Path,
+    rel_str: str,
+    *,
+    label: str,
+    create_parents: bool = False,
+    create_leaf_dir: bool = False,
+    expect_dir: bool = False,
+) -> Path:
+    """Validate every segment of rel_str under cache_root, rejecting any symlink or escape."""
+    rel_pure = validate_relative_path(rel_str, label=label)
+    _assert_no_symlink_ancestors(cache_root, rel_pure, label=label, include_leaf=True)
+    if create_parents or create_leaf_dir:
+        out_path = _safe_mkdir_parents(
+            cache_root,
+            rel_pure,
+            label=label,
+            create_leaf=create_leaf_dir,
+        )
+    else:
+        out_path = cache_root / Path(*rel_pure.parts)
+    if out_path.is_symlink():
+        raise ValueError(f"Symlink disallowed in {label}: {rel_pure.as_posix()!r}")
+    _assert_within_root(cache_root, out_path, label=label)
+    if expect_dir and out_path.exists() and not out_path.is_dir():
+        raise ValueError(f"Expected directory for {label}: {rel_pure.as_posix()!r}")
+    return out_path
+
+
 def fetch_github_repo_to_cache(
     entry: dict[str, Any],
     *,
@@ -243,24 +365,46 @@ def fetch_github_repo_to_cache(
     timeout: int = 30,
 ) -> Path:
     """Fetch only recognized instruction & manifest files for a GitHub repo via read-only `gh api`."""
-    repo_slug = str(entry.get("repo") or "").strip()
-    if not _GH_REPO_RE.fullmatch(repo_slug) or ".." in repo_slug:
-        raise ValueError(f"Invalid GitHub repo slug: {repo_slug!r}")
-    branch = str(entry.get("default_branch") or "main").strip()
-    if not branch or branch.startswith("-") or not _BRANCH_RE.fullmatch(branch) or ".." in branch:
-        raise ValueError(f"Invalid default_branch for {repo_slug!r}: {branch!r}")
+    repo_slug = _validate_github_repo_slug(str(entry.get("repo") or ""))
+    branch = _validate_github_branch(
+        str(entry.get("default_branch") or "main"),
+        repo_slug=repo_slug,
+    )
 
-    cache_root = cache_dir.resolve()
+    cache_root = _validate_cache_root(cache_dir, create=True)
     safe_id = _safe_cache_slug(entry["id"])
-    repo_cache_dir = cache_root / "repos" / safe_id
-    meta_dir = cache_root / "_meta"
-    meta_file = meta_dir / f"{safe_id}.json"
+    repo_rel = f"repos/{safe_id}"
+    meta_rel = f"_meta/{safe_id}.json"
+
+    # Strictly validate cache subpaths BEFORE checking skip_existing or creating directories.
+    repo_cache_dir = _validate_cache_subpath(
+        cache_root,
+        repo_rel,
+        label=f"repo cache dir {safe_id!r}",
+        expect_dir=True,
+    )
+    meta_file = _validate_cache_subpath(
+        cache_root,
+        meta_rel,
+        label=f"cache metadata {safe_id!r}",
+    )
 
     if skip_existing and meta_file.is_file() and repo_cache_dir.is_dir():
         return repo_cache_dir
 
-    repo_cache_dir.mkdir(parents=True, exist_ok=True)
-    meta_dir.mkdir(parents=True, exist_ok=True)
+    repo_cache_dir = _validate_cache_subpath(
+        cache_root,
+        repo_rel,
+        label=f"repo cache dir {safe_id!r}",
+        create_leaf_dir=True,
+        expect_dir=True,
+    )
+    meta_file = _validate_cache_subpath(
+        cache_root,
+        meta_rel,
+        label=f"cache metadata {safe_id!r}",
+        create_parents=True,
+    )
 
     branch_q = quote(branch, safe="")
     tree_items: list[dict[str, Any]] = []
@@ -308,11 +452,11 @@ def fetch_github_repo_to_cache(
             rejected.append(f"oversized:{rel_posix}")
             continue
         text_content = raw_bytes.decode("utf-8", errors="replace")
-        dest_file = _safe_mkdir_parents(
-            repo_cache_dir,
-            rel_pure,
+        dest_file = _validate_cache_subpath(
+            cache_root,
+            f"{repo_rel}/{rel_posix}",
             label=f"cached file {rel_posix!r}",
-            create_leaf=False,
+            create_parents=True,
         )
         atomic_write_text(dest_file, text_content, preserve_mode=False)
         downloaded.append(rel_posix)
@@ -355,17 +499,44 @@ def _detect_peer_file_drift(
     discovered_files: list[Path],
     findings: list[dict[str, Any]],
 ) -> bool:
-    """Return True if a multi-file repo (>= 2 instruction files) has diverging bodies or AMD008 conflicts."""
+    """Return True if a multi-file repo (>= 2 instruction files) has diverging bodies, tampered markers, or AMD008."""
     if len(discovered_files) < 2:
         return False
     if any(f.get("rule_id") == "AMD008" for f in findings):
         return True
+
     hashes: set[str] = set()
     for fpath in discovered_files:
         text = fpath.read_text(encoding="utf-8", errors="replace")
-        # Strip managed sync markers / YAML frontmatter before comparing canonical intent.
-        body = normalize_canonical_body(text)
-        hashes.add(compute_body_sha256(body))
+        body_area = text
+
+        # Strip Cursor .mdc YAML frontmatter (invalid or missing frontmatter on synced .mdc counts as drift).
+        mdc_has_valid_fm = False
+        if fpath.suffix.lower() == ".mdc":
+            fm_block, remainder, fm_valid = _split_yaml_frontmatter(text)
+            if fm_block is not None:
+                if not fm_valid:
+                    return True
+                mdc_has_valid_fm = True
+                body_area = remainder
+
+        parsed = _parse_managed_markers(body_area)
+        if parsed["state"] == "malformed":
+            return True
+        if parsed["state"] == "managed":
+            if fpath.suffix.lower() == ".mdc" and not mdc_has_valid_fm:
+                return True
+            inner_body = str(parsed["inner_body"])
+            actual_sha = compute_body_sha256(inner_body)
+            header_sha = str(parsed["sha256"])
+            if not actual_sha.startswith(header_sha):
+                # Tampered managed block whose body does not match its header sha256.
+                return True
+            hashes.add(actual_sha)
+        else:
+            body = normalize_canonical_body(body_area)
+            hashes.add(compute_body_sha256(body))
+
     return len(hashes) >= 2
 
 
@@ -524,7 +695,7 @@ def run_wild_corpus_audit(
     manifest_dir = manifest_path.resolve().parent
     out_root = out_dir.resolve()
     out_root.mkdir(parents=True, exist_ok=True)
-    effective_cache = (cache_dir or (out_root / "cache")).resolve()
+    raw_cache_dir = cache_dir if cache_dir is not None else (out_root / "cache")
 
     repo_results: list[dict[str, Any]] = []
     for entry in entries:
@@ -534,14 +705,21 @@ def run_wild_corpus_audit(
             elif entry.get("repo") and fetch_github:
                 target_dir = fetch_github_repo_to_cache(
                     entry,
-                    cache_dir=effective_cache,
+                    cache_dir=raw_cache_dir,
                     delay_ms=delay_ms,
                     skip_existing=skip_existing,
                     timeout=timeout,
                 )
             elif entry.get("repo"):
-                # Allow offline re-audit from pre-populated cache if present.
-                cached_dir = effective_cache / "repos" / _safe_cache_slug(entry["id"])
+                # Allow offline re-audit from pre-populated cache ONLY with strict containment & non-symlink checks.
+                cache_root = _validate_cache_root(raw_cache_dir, create=False)
+                safe_id = _safe_cache_slug(entry["id"])
+                cached_dir = _validate_cache_subpath(
+                    cache_root,
+                    f"repos/{safe_id}",
+                    label=f"offline cached repo {safe_id!r}",
+                    expect_dir=True,
+                )
                 if cached_dir.is_dir():
                     target_dir = cached_dir
                 else:

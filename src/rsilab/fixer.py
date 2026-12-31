@@ -6,6 +6,7 @@ import difflib
 import json
 import os
 import re
+import sys
 import tempfile
 from collections import Counter
 from collections.abc import Sequence
@@ -65,11 +66,59 @@ _PRIMARY_PRIORITY: tuple[str, ...] = (
     ".cursorrules",
     ".github/copilot-instructions.md",
 )
+_DARWIN_OS_ROOT_ALIASES: dict[str, str] = {
+    "/tmp": "private/tmp",
+    "/var": "private/var",
+    "/etc": "private/etc",
+}
 
 
 # ---------------------------------------------------------------------------
 # Path Safety & Atomic File Writes
 # ---------------------------------------------------------------------------
+
+
+def _is_allowed_darwin_root_alias(cur: Path) -> bool:
+    """Allow ONLY Darwin OS root symlinks (/tmp, /var, /etc -> private/*) with exact target check."""
+    if sys.platform != "darwin":
+        return False
+    expected = _DARWIN_OS_ROOT_ALIASES.get(str(cur))
+    if expected is None or not cur.is_symlink():
+        return False
+    try:
+        actual_link = os.readlink(cur).lstrip("/")
+        return actual_link == expected and cur.resolve(strict=True) == (Path("/") / expected)
+    except OSError:
+        return False
+
+
+def _normalize_repo_alias_path(root_resolved: Path, raw_abs: Path) -> PurePosixPath | None:
+    """Detect whether an absolute path enters root_resolved (e.g. via Darwin /tmp -> /private/tmp).
+
+    Walks prefix segments from filesystem root, permitting ONLY verified Darwin OS root aliases,
+    and returns the remaining relative path inside root_resolved if matched (else None).
+    """
+    if not raw_abs.is_absolute():
+        return None
+    parts = raw_abs.parts
+    if not parts or any(p == ".." for p in parts[1:]):
+        return None
+    cur = Path(parts[0])
+    if cur == root_resolved:
+        return None
+    for idx in range(1, len(parts)):
+        cur = cur / parts[idx]
+        if cur.is_symlink():
+            if _is_allowed_darwin_root_alias(cur):
+                cur = cur.resolve(strict=True)
+            else:
+                return None
+        if cur == root_resolved:
+            rem = parts[idx + 1 :]
+            if not rem:
+                return None
+            return PurePosixPath(*rem)
+    return None
 
 
 def validate_repo_root(repo_path: Path) -> Path:
@@ -85,21 +134,27 @@ def validate_repo_root(repo_path: Path) -> Path:
     return resolved
 
 
-def resolve_primary_instruction_file(
+def _resolve_primary_instruction_pair(
     repo_root: Path,
     explicit_file: str | Path | None = None,
-) -> Path:
-    """Resolve an explicit instruction file safely inside repo_root, or auto-detect primary file."""
+) -> tuple[Path, Path]:
+    """Return (resolved_abs_path, lexical_candidate_path) inside repo_root.
+
+    Preserves the un-resolved lexical candidate path so `--write` consistently rejects
+    intra-repo symlink targets whether auto-discovered or passed via `--file`.
+    """
     root_resolved = validate_repo_root(repo_root)
     if explicit_file is not None:
         raw_path = Path(explicit_file)
         cand = raw_path if raw_path.is_absolute() else (root_resolved / raw_path)
-        return _validate_candidate_file(
+        resolved = _validate_candidate_file(
             root_resolved,
             cand,
             label=f"target file {str(explicit_file)!r}",
         )
+        return resolved, cand
 
+    # Validate instruction directories and discover files (rejects escaping/cyclic symlinks).
     discovered = discover_instruction_files(root_resolved)
     if not discovered:
         raise FileNotFoundError(
@@ -108,14 +163,51 @@ def resolve_primary_instruction_file(
             ".cursor/rules/*.mdc, or .github/copilot-instructions.md)."
         )
 
-    by_rel = {p.relative_to(root_resolved).as_posix(): p for p in discovered}
+    # Check root-level canonical priority candidates WITHOUT dereferencing leaf symlinks first.
     for pref in _PRIMARY_PRIORITY:
-        if pref in by_rel:
-            return by_rel[pref]
-    for rel_key in sorted(by_rel.keys()):
-        if rel_key.startswith(".cursor/rules/") and rel_key.endswith(".mdc"):
-            return by_rel[rel_key]
-    return discovered[0]
+        cand = root_resolved / Path(*PurePosixPath(pref).parts)
+        if cand.is_symlink() or cand.exists():
+            resolved = _validate_candidate_file(
+                root_resolved,
+                cand,
+                label=f"instruction file {pref!r}",
+            )
+            return resolved, cand
+
+    # Next prefer .cursor/rules/*.mdc without dereferencing leaf symlinks.
+    rules_dir = root_resolved / ".cursor" / "rules"
+    if rules_dir.is_dir() and not rules_dir.is_symlink():
+        for cand in sorted(rules_dir.iterdir(), key=lambda p: p.name):
+            if cand.name.endswith(".mdc") and (cand.is_symlink() or cand.is_file()):
+                resolved = _validate_candidate_file(
+                    root_resolved,
+                    cand,
+                    label=f"instruction file {cand.relative_to(root_resolved).as_posix()!r}",
+                )
+                return resolved, cand
+
+    # Fallback for nested instruction files: locate un-resolved lexical candidate matching first discovered.
+    first_resolved = discovered[0]
+    for dirpath, dirnames, filenames in os.walk(root_resolved, topdown=True, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if not (Path(dirpath) / d).is_symlink())
+        for fname in sorted(filenames):
+            cand = Path(dirpath) / fname
+            if cand.is_symlink() or cand.is_file():
+                try:
+                    if cand.resolve(strict=True) == first_resolved:
+                        return first_resolved, cand
+                except OSError:
+                    continue
+    return first_resolved, first_resolved
+
+
+def resolve_primary_instruction_file(
+    repo_root: Path,
+    explicit_file: str | Path | None = None,
+) -> Path:
+    """Resolve an explicit instruction file safely inside repo_root, or auto-detect primary file."""
+    resolved, _ = _resolve_primary_instruction_pair(repo_root, explicit_file=explicit_file)
+    return resolved
 
 
 def validate_write_target_within_root(
@@ -126,17 +218,23 @@ def validate_write_target_within_root(
 ) -> Path:
     """Verify target_path lies strictly within repo_root and refuses symlink targets/ancestors."""
     root_resolved = validate_repo_root(repo_root)
-    try:
-        rel_lex = target_path.relative_to(root_resolved)
-    except ValueError:
+    rel_pure: PurePosixPath | None = None
+    for base in (root_resolved, repo_root):
         try:
-            rel_lex = target_path.relative_to(repo_root)
-        except ValueError as exc:
-            raise ValueError(
-                f"Path escape violation for {label}: resolves outside repository root"
-            ) from exc
+            rel_lex = target_path.relative_to(base)
+            rel_pure = validate_relative_path(rel_lex.as_posix(), label=label)
+            break
+        except ValueError:
+            continue
+    if rel_pure is None and target_path.is_absolute():
+        alias_rel = _normalize_repo_alias_path(root_resolved, target_path)
+        if alias_rel is not None:
+            rel_pure = validate_relative_path(alias_rel.as_posix(), label=label)
+    if rel_pure is None:
+        raise ValueError(
+            f"Path escape violation for {label}: resolves outside repository root"
+        )
 
-    rel_pure = validate_relative_path(rel_lex.as_posix(), label=label)
     _assert_no_symlink_ancestors(root_resolved, rel_pure, label=label, include_leaf=False)
     leaf = root_resolved / Path(*rel_pure.parts)
     if leaf.is_symlink():
@@ -148,90 +246,91 @@ def validate_write_target_within_root(
     return leaf
 
 
+def _validate_in_repo_out(root_resolved: Path, rel_str: str) -> tuple[Path, bool]:
+    rel_pure = validate_relative_path(rel_str, label="--out")
+    _assert_no_symlink_ancestors(root_resolved, rel_pure, label="--out", include_leaf=False)
+    dest = root_resolved / Path(*rel_pure.parts)
+    if dest.is_symlink():
+        _validate_symlink_within_root(root_resolved, dest, label="--out")
+        raise ValueError(f"Refusing to write through symlink for --out: {rel_pure.as_posix()!r}")
+    if dest.exists() and dest.is_dir():
+        raise ValueError(f"Refusing to overwrite directory for --out: {rel_pure.as_posix()!r}")
+    _assert_within_root(root_resolved, dest, label="--out")
+    return dest, True
+
+
 def validate_out_destination(
     repo_root: Path,
     out_path: str | Path,
 ) -> tuple[Path, bool]:
     """Validate --out destination safely (relative -> contained in repo; absolute -> symlink-safe).
 
+    Rejects symlinked parent/grandparent directories on both repo-alias and external absolute paths
+    (permitting only exact Darwin OS root aliases /tmp, /var, /etc -> private/*), plus symlink leaves.
     Returns (validated_path, is_inside_repo).
     """
     root_resolved = validate_repo_root(repo_root)
+    raw_str = str(out_path)
+    if "\x00" in raw_str:
+        raise ValueError("Invalid --out: NUL byte disallowed")
     raw = Path(out_path)
 
     if not raw.is_absolute():
-        rel_pure = validate_relative_path(raw.as_posix(), label="--out")
-        _assert_no_symlink_ancestors(root_resolved, rel_pure, label="--out", include_leaf=False)
-        dest = root_resolved / Path(*rel_pure.parts)
-        if dest.is_symlink():
-            _validate_symlink_within_root(root_resolved, dest, label="--out")
-            raise ValueError(f"Refusing to write through symlink for --out: {rel_pure.as_posix()!r}")
-        if dest.exists() and dest.is_dir():
-            raise ValueError(f"Refusing to overwrite directory for --out: {rel_pure.as_posix()!r}")
-        _assert_within_root(root_resolved, dest, label="--out")
-        return dest, True
+        return _validate_in_repo_out(root_resolved, raw.as_posix())
 
-    # Absolute --out path: if lexically under repo_root (resolved or raw), enforce repo containment.
+    # Reject '..' anywhere in absolute --out paths.
+    parts = raw.parts
+    if len(parts) < 2 or any(p == ".." for p in parts[1:]):
+        raise ValueError(f"Invalid --out path: {raw_str!r}")
+
+    # Direct lexical match against root_resolved or caller's repo_root.
     for base in (root_resolved, repo_root):
         try:
             rel_lex = raw.relative_to(base)
-            rel_pure = validate_relative_path(rel_lex.as_posix(), label="--out")
-            _assert_no_symlink_ancestors(root_resolved, rel_pure, label="--out", include_leaf=False)
-            dest = root_resolved / Path(*rel_pure.parts)
-            if dest.is_symlink():
-                _validate_symlink_within_root(root_resolved, dest, label="--out")
-                raise ValueError(f"Refusing to write through symlink for --out: {rel_pure.as_posix()!r}")
-            if dest.exists() and dest.is_dir():
-                raise ValueError(f"Refusing to overwrite directory for --out: {rel_pure.as_posix()!r}")
-            _assert_within_root(root_resolved, dest, label="--out")
-            return dest, True
-        except ValueError as exc:
-            if "Symlink" in str(exc) or "symlink" in str(exc) or "directory" in str(exc) or "Invalid --out" in str(exc):
-                raise
+        except ValueError:
+            continue
+        return _validate_in_repo_out(root_resolved, rel_lex.as_posix())
 
-    # Explicit external absolute path: still reject cyclic/escaping symlinks and symlink target leaf.
-    if raw.is_symlink():
+    # Walk every ancestor segment from filesystem root down to the leaf:
+    # - Allow ONLY verified Darwin OS root aliases (/tmp, /var, /etc -> private/*).
+    # - If any prefix enters root_resolved (e.g. /tmp/.../repo vs /private/tmp/.../repo),
+    #   immediately hand off remaining segments to strict in-repo validation.
+    # - Reject ANY other symlinked parent or grandparent directory!
+    cur = Path(parts[0])
+    for idx in range(1, len(parts) - 1):
+        part = parts[idx]
+        if part in {"", ".", ".."}:
+            raise ValueError(f"Invalid --out path component: {part!r}")
+        cur = cur / part
+        if cur.is_symlink():
+            if _is_allowed_darwin_root_alias(cur):
+                cur = cur.resolve(strict=True)
+            else:
+                try:
+                    cur.resolve(strict=True)
+                except FileNotFoundError:
+                    pass
+                except (RuntimeError, OSError) as exc:
+                    raise ValueError(f"Unresolvable or cyclic symlink in --out parent: {exc}") from exc
+                raise ValueError(f"Symlink directory traversal disallowed for --out: {cur}")
+        elif cur.exists() and not cur.is_dir():
+            raise ValueError(f"--out parent path is not a directory: {cur}")
+
+        if cur == root_resolved:
+            remaining = PurePosixPath(*parts[idx + 1 :]).as_posix()
+            return _validate_in_repo_out(root_resolved, remaining)
+
+    leaf_name = parts[-1]
+    if leaf_name in {"", ".", ".."}:
+        raise ValueError(f"Invalid --out filename: {leaf_name!r}")
+    dest = cur / leaf_name
+    if dest.is_symlink():
         try:
-            raw.resolve(strict=True)
+            dest.resolve(strict=True)
         except FileNotFoundError:
             pass
         except (RuntimeError, OSError) as exc:
             raise ValueError(f"Unresolvable or cyclic symlink for --out: {exc}") from exc
-        raise ValueError(f"Refusing to write through symlink for --out: {raw}")
-
-    # Validate parent chain: probe deepest existing ancestor with resolve(strict=True)
-    # and ensure no component between parent and leaf is a symlink.
-    cur = raw.parent
-    pending_parts: list[str] = []
-    while not cur.exists() and not cur.is_symlink():
-        if cur.parent == cur:
-            break
-        pending_parts.append(cur.name)
-        cur = cur.parent
-
-    if cur.is_symlink():
-        try:
-            cur_resolved = cur.resolve(strict=True)
-        except (FileNotFoundError, RuntimeError, OSError) as exc:
-            raise ValueError(f"Unresolvable or cyclic symlink in --out parent: {exc}") from exc
-    else:
-        try:
-            cur_resolved = cur.resolve(strict=True)
-        except (FileNotFoundError, RuntimeError, OSError) as exc:
-            raise ValueError(f"Unresolvable --out parent directory: {exc}") from exc
-
-    if not cur_resolved.is_dir():
-        raise ValueError(f"--out parent path is not a directory: {cur_resolved}")
-
-    # Walk down pending parts from cur_resolved (none exist yet, will be created cleanly on write).
-    final_parent = cur_resolved
-    for part in reversed(pending_parts):
-        if part in {"", ".", ".."}:
-            raise ValueError(f"Invalid --out path component: {part!r}")
-        final_parent = final_parent / part
-
-    dest = final_parent / raw.name
-    if dest.is_symlink():
         raise ValueError(f"Refusing to write through symlink for --out: {dest}")
     if dest.exists() and dest.is_dir():
         raise ValueError(f"Refusing to overwrite directory for --out: {dest}")
@@ -441,11 +540,14 @@ def _remove_orphaned_headings(
     in_fence_mask: list[bool],
     removed_indices: set[int],
     applied_fixes: list[dict[str, Any]],
+    *,
+    dedup_removed_headings: set[int] | None = None,
 ) -> None:
     """Remove headings that became empty specifically because lines beneath them were removed."""
     if not removed_indices:
         return
 
+    skip_heading_boundaries = dedup_removed_headings or set()
     n = len(lines)
     # Identify all non-fence heading positions and levels.
     headings: list[tuple[int, int]] = []
@@ -468,8 +570,13 @@ def _remove_orphaned_headings(
             if h_idx in removed_indices:
                 continue
             # Span runs until next non-fence heading with level <= h_lvl or EOF.
+            # Skip ONLY duplicate headings removed by AMD006 so surviving bullets from
+            # the merged duplicate section keep their heading, while pre-existing empty
+            # headings never absorb later orphaned sections.
             span_end = n
             for nxt_idx, nxt_lvl in headings[pos + 1 :]:
+                if nxt_idx in skip_heading_boundaries:
+                    continue
                 if nxt_lvl <= h_lvl:
                     span_end = nxt_idx
                     break
@@ -533,6 +640,7 @@ def fix_markdown_text(
                 amd005_by_line.setdefault(f.line, []).append(str(f.details.get("command", "")))
 
     removed_indices: set[int] = set()
+    dedup_removed_headings: set[int] = set()
     applied_fixes: list[dict[str, Any]] = []
     seen_dedup_keys: set[str] = set()
 
@@ -643,6 +751,8 @@ def fix_markdown_text(
             norm_key = " ".join(stripped.split()).casefold()
             if norm_key in seen_dedup_keys:
                 removed_indices.add(idx)
+                if is_heading:
+                    dedup_removed_headings.add(idx)
                 applied_fixes.append(
                     {
                         "rule_id": "AMD006",
@@ -655,7 +765,13 @@ def fix_markdown_text(
             seen_dedup_keys.add(norm_key)
 
     # Pass 2: remove headings that became orphaned due to removals above.
-    _remove_orphaned_headings(lines, in_fence_mask, removed_indices, applied_fixes)
+    _remove_orphaned_headings(
+        lines,
+        in_fence_mask,
+        removed_indices,
+        applied_fixes,
+        dedup_removed_headings=dedup_removed_headings,
+    )
 
     # Re-attribute orphaned heading removal rule_id cleanly if only AMD003/AMD004/AMD005/AMD006 triggered removals.
     removal_rules = {
@@ -745,19 +861,18 @@ def fix_instruction_file(
         raise ValueError("mode='out' requires out_path")
 
     repo_root = validate_repo_root(repo_path)
-    source_abs = resolve_primary_instruction_file(repo_root, explicit_file=file_path)
+    source_abs, raw_target_in_repo = _resolve_primary_instruction_pair(
+        repo_root,
+        explicit_file=file_path,
+    )
     source_rel = source_abs.relative_to(repo_root).as_posix()
 
     # Validate write target upfront before reading/mutating so symlink errors always fail cleanly.
     validated_write_dest: Path | None = None
     out_inside_repo = False
     if mode == "write":
-        # Check the original (un-resolved) target inside repo_root so symlink targets are rejected!
-        raw_target_in_repo = (
-            Path(file_path)
-            if (file_path is not None and Path(file_path).is_absolute())
-            else (repo_root / (Path(file_path) if file_path is not None else Path(source_rel)))
-        )
+        # Always check the un-resolved lexical candidate inside repo_root so symlink targets
+        # are refused consistently whether auto-discovered or passed via --file.
         validated_write_dest = validate_write_target_within_root(
             repo_root,
             raw_target_in_repo,
