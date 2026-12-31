@@ -12,11 +12,19 @@ from rsilab import __version__
 from rsilab.cli_drivers import DRIVER_NAMES, detect_drivers, get_driver
 from rsilab.drivers import DEFAULT_EXEC_MODEL, DEFAULT_META_MODEL
 from rsilab.evolver import validate_parallel
+from rsilab.fixer import (
+    fix_instruction_file,
+    render_fix_output,
+)
 from rsilab.harness import MAX_PROMPT_CHARS
 from rsilab.linter import (
     lint_repository,
     render_lint_output,
     should_fail_lint,
+)
+from rsilab.syncer import (
+    render_sync_output,
+    sync_repository,
 )
 from rsilab.md_pruner import (
     EFFICIENCY_KEEP_THRESHOLD_PCT,
@@ -126,8 +134,96 @@ def _cmd_lint(args: argparse.Namespace) -> int:
             f"(score={s['score']}/100 ({s['grade']}), findings={s['counts']['total']})"
         )
     else:
-        print(rendered, end="" if rendered.endswith("\n") else "\n")
+        if rendered:
+            print(rendered, end="" if rendered.endswith("\n") else "\n")
     return 1 if should_fail_lint(report, args.fail_on) else 0
+
+
+def _raw_path(raw: str) -> Path:
+    p = Path(raw)
+    if not p.is_absolute():
+        return Path.cwd() / p
+    return p
+
+
+def _cmd_fix(args: argparse.Namespace) -> int:
+    if args.target and args.file:
+        raise ValueError("Specify either a positional file path or --file, not both.")
+
+    if args.repo is not None:
+        repo_path = _raw_path(args.repo)
+        file_arg: str | Path | None = args.file if args.file is not None else args.target
+    elif args.file is not None:
+        repo_path = Path.cwd()
+        file_arg = args.file
+    elif args.target is not None:
+        cand = Path(args.target)
+        if cand.is_absolute():
+            if not cand.is_symlink() and cand.is_dir():
+                repo_path = cand
+                file_arg = None
+            else:
+                try:
+                    cand.relative_to(Path.cwd())
+                    repo_path = Path.cwd()
+                    file_arg = cand
+                except ValueError:
+                    repo_path = cand.parent
+                    file_arg = cand
+        else:
+            full = Path.cwd() / cand
+            if not full.is_symlink() and full.is_dir():
+                repo_path = full
+                file_arg = None
+            else:
+                repo_path = Path.cwd()
+                file_arg = args.target
+    else:
+        repo_path = Path.cwd()
+        file_arg = None
+
+    if args.write:
+        mode = "write"
+    elif args.out is not None:
+        mode = "out"
+    else:
+        mode = "dry-run"
+
+    report = fix_instruction_file(
+        repo_path,
+        file_path=file_arg,
+        mode=mode,
+        out_path=args.out,
+        rules=args.rules,
+        add_turn_budget=not args.no_add_turn_budget,
+        drop_stale_lines=args.drop_stale_lines,
+    )
+    rendered = render_fix_output(report, args.format)
+    print(rendered, end="" if rendered.endswith("\n") else "\n")
+    return 0
+
+
+def _cmd_sync(args: argparse.Namespace) -> int:
+    repo_path = _raw_path(args.repo)
+    if args.write:
+        mode = "write"
+    elif args.check:
+        mode = "check"
+    else:
+        mode = "dry-run"
+
+    report = sync_repository(
+        repo_path,
+        source=args.source,
+        targets=args.targets,
+        select_all=args.all,
+        mode=mode,
+    )
+    rendered = render_sync_output(report, args.format)
+    print(rendered, end="" if rendered.endswith("\n") else "\n")
+    if mode == "check":
+        return 0 if report["in_sync"] else 1
+    return 0
 
 
 def _cmd_mine(args: argparse.Namespace) -> int:
@@ -364,18 +460,63 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--file", action="append", default=[], help="Explicit instruction file to lint (repeatable).")
     p_lint.add_argument(
         "--format",
-        choices=("text", "markdown", "json", "sarif"),
+        choices=("text", "markdown", "json", "sarif", "github"),
         default="text",
         help="Output format (default: text).",
     )
     p_lint.add_argument(
         "--fail-on",
-        choices=("none", "warning", "error"),
+        choices=("none", "warn", "warning", "error"),
         default="none",
         help="Exit 1 when findings reach this severity threshold (default: none).",
     )
     p_lint.add_argument("--out", default=None, help="Write formatted lint output to file.")
     p_lint.set_defaults(func=_cmd_lint)
+
+    # fix
+    p_fix = sub.add_parser(
+        "fix",
+        help="Deterministic, fence-aware, 0-LLM-token auto-fixer for agent instruction files.",
+    )
+    p_fix.add_argument("target", nargs="?", default=None, help="Optional instruction file path (or repo directory).")
+    p_fix.add_argument("--repo", default=None, help="Repository root path (default: .).")
+    p_fix.add_argument("--file", default=None, help="Target instruction file relative to --repo.")
+    fix_mode = p_fix.add_mutually_exclusive_group()
+    fix_mode.add_argument("--dry-run", action="store_true", default=False, help="Preview fixes and diff without writing (default).")
+    fix_mode.add_argument("--write", action="store_true", default=False, help="Atomically overwrite target instruction file in place.")
+    fix_mode.add_argument("--out", default=None, help="Write fixed output to a separate destination file.")
+    p_fix.add_argument("--rules", default=None, help="Comma-separated rule IDs to fix (e.g. AMD002,AMD003,AMD006,AMD007).")
+    p_fix.add_argument("--no-add-turn-budget", action="store_true", default=False, help="Do not append the compact ## Turn Budget section for AMD007.")
+    p_fix.add_argument("--drop-stale-lines", action="store_true", default=False, help="Opt-in to remove standalone bullets referencing missing paths/commands.")
+    p_fix.add_argument(
+        "--format",
+        choices=("text", "markdown", "json"),
+        default="text",
+        help="Output format (default: text).",
+    )
+    p_fix.set_defaults(func=_cmd_fix)
+
+    # sync
+    p_sync = sub.add_parser(
+        "sync",
+        help="Compile one canonical source file into CLAUDE.md, GEMINI.md, Cursor .mdc & Copilot instructions with drift checks.",
+    )
+    p_sync.add_argument("--repo", default=".", help="Repository root path (default: .).")
+    p_sync.add_argument("--source", default=None, help="Canonical source file path (default: auto-detect AGENTS.md).")
+    sync_sel = p_sync.add_mutually_exclusive_group()
+    sync_sel.add_argument("--targets", default=None, help="Comma-separated subset of targets: claude,gemini,cursor,copilot.")
+    sync_sel.add_argument("--all", action="store_true", default=False, help="Sync all canonical targets (excluding source itself).")
+    sync_mode = p_sync.add_mutually_exclusive_group()
+    sync_mode.add_argument("--dry-run", action="store_true", default=False, help="Preview diffs and status without writing (default).")
+    sync_mode.add_argument("--write", action="store_true", default=False, help="Atomically write managed blocks to selected targets.")
+    sync_mode.add_argument("--check", action="store_true", default=False, help="CI drift gate: exit 0 if all targets are in sync, exit 1 otherwise.")
+    p_sync.add_argument(
+        "--format",
+        choices=("text", "markdown", "json"),
+        default="text",
+        help="Output format (default: text).",
+    )
+    p_sync.set_defaults(func=_cmd_sync)
 
     # mine
     p_mine = sub.add_parser(

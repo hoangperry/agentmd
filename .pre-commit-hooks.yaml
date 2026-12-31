@@ -1,0 +1,17 @@
+- id: agentmd-lint
+  name: agentmd lint
+  description: Zero-cost static linter for AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules & Copilot instructions.
+  entry: agentmd lint . --fail-on warn --format text
+  language: python
+  pass_filenames: false
+  always_run: false
+  files: '(?i)(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|(^|/)\.cursorrules$|(^|/)\.cursor/rules/.*\.mdc$|(^|/)\.github/copilot-instructions\.md$'
+
+- id: agentmd-sync-check
+  name: agentmd sync check
+  description: Verify synced coding-agent instruction files match the canonical source with zero drift.
+  entry: agentmd sync --check --all
+  language: python
+  pass_filenames: false
+  always_run: false
+  files: '(?i)(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|(^|/)\.cursorrules$|(^|/)\.cursor/rules/.*\.mdc$|(^|/)\.github/copilot-instructions\.md$'

@@ -1368,16 +1368,93 @@ def lint_repository(
     }
 
 
+def lint_single_content(
+    repo_path: Path,
+    rel_path: str,
+    raw_text: str,
+) -> dict[str, Any]:
+    """Run all single-file static lint rules on in-memory content without touching disk."""
+    started = time.perf_counter()
+    repo_root = repo_path.resolve()
+    rel_pure = validate_relative_path(rel_path, label=f"instruction file {rel_path!r}")
+    norm_rel = rel_pure.as_posix()
+    virtual_file_path = repo_root / Path(*rel_pure.parts)
+
+    masked_text, _ = strip_fenced_code_blocks_preserve_lines(raw_text)
+    masked_lines = masked_text.splitlines()
+    sections = parse_markdown_sections(raw_text)
+    sec_starts = _section_start_lines(raw_text, sections)
+
+    file_records = [
+        {
+            "path": virtual_file_path,
+            "rel_path": norm_rel,
+            "raw_text": raw_text,
+            "masked_text": masked_text,
+            "masked_lines": masked_lines,
+            "sections": sections,
+            "section_starts": sec_starts,
+        }
+    ]
+    file_summaries = [
+        {
+            "path": norm_rel,
+            "chars": len(raw_text),
+            "est_tokens": max(1, round(len(raw_text) / 4)) if raw_text else 0,
+            "sections": [
+                {
+                    "slug": s.slug,
+                    "heading": s.heading,
+                    "chars": s.char_count,
+                    "line": sec_starts.get(s.slug, 1),
+                }
+                for s in sections
+            ],
+        }
+    ]
+
+    findings: list[LintFinding] = []
+    findings.extend(_check_amd001_prompt_bloat(norm_rel, raw_text, sections, sec_starts))
+    findings.extend(_check_amd002_checklist_tax(norm_rel, masked_lines))
+    findings.extend(_check_amd003_generic_boilerplate(norm_rel, masked_lines))
+    findings.extend(_check_amd004_stale_paths(norm_rel, virtual_file_path, repo_root, masked_lines))
+    findings.extend(_check_amd005_broken_commands(norm_rel, virtual_file_path, repo_root, masked_lines))
+    findings.extend(_check_amd007_missing_turn_budget(norm_rel, raw_text, masked_text))
+    findings.extend(_check_amd008_conflicting_directives(file_records))
+
+    sev_order = {"error": 0, "warning": 1, "info": 2}
+    findings.sort(key=lambda f: (f.file, sev_order.get(f.severity, 9), f.line, f.rule_id))
+
+    summary = _compute_health_summary(
+        findings,
+        files_scanned=1,
+        total_chars=len(raw_text),
+    )
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+
+    return {
+        "schema_version": LINT_SCHEMA_VERSION,
+        "tool": "agentmd",
+        "version": __version__,
+        "repo_name": repo_root.name,
+        "elapsed_ms": elapsed_ms,
+        "summary": summary,
+        "files": file_summaries,
+        "findings": [f.to_dict() for f in findings],
+    }
+
+
 def should_fail_lint(report: dict[str, Any], fail_on: str) -> bool:
-    """Evaluate --fail-on threshold ('none', 'warning', 'error')."""
-    if fail_on == "none":
+    """Evaluate --fail-on threshold ('none', 'warn'/'warning', 'error')."""
+    norm = (fail_on or "none").strip().lower()
+    if norm == "none":
         return False
     counts = report["summary"]["counts"]
-    if fail_on == "error":
+    if norm == "error":
         return int(counts.get("error", 0)) > 0
-    if fail_on == "warning":
+    if norm in {"warning", "warn"}:
         return (int(counts.get("error", 0)) + int(counts.get("warning", 0))) > 0
-    raise ValueError(f"Invalid --fail-on value: {fail_on!r}; expected none|warning|error")
+    raise ValueError(f"Invalid --fail-on value: {fail_on!r}; expected none|warn|warning|error")
 
 
 def format_lint_text(report: dict[str, Any]) -> str:
@@ -1571,8 +1648,64 @@ def format_lint_sarif(report: dict[str, Any]) -> str:
     return json.dumps(sarif_doc, indent=2) + "\n"
 
 
+def _escape_github_property(value: str) -> str:
+    """Escape GitHub Actions workflow command property values (file, title)."""
+    return (
+        value.replace("%", "%25")
+        .replace("\r", "%0D")
+        .replace("\n", "%0A")
+        .replace(":", "%3A")
+        .replace(",", "%2C")
+    )
+
+
+def _escape_github_message(value: str) -> str:
+    """Escape GitHub Actions workflow command message body."""
+    return (
+        value.replace("%", "%25")
+        .replace("\r", "%0D")
+        .replace("\n", "%0A")
+    )
+
+
+def _safe_github_rel_path(raw_file: str) -> str:
+    """Ensure GitHub annotation file paths are safe POSIX relative paths without host leakage."""
+    normalized = str(raw_file or "").replace("\\", "/").lstrip("/")
+    parts = [p for p in PurePosixPath(normalized).parts if p not in {"", ".", "..", "/"}]
+    return "/".join(parts) if parts else "AGENTS.md"
+
+
+def format_lint_github(report: dict[str, Any]) -> str:
+    """Render GitHub Actions workflow commands (`::error`, `::warning`, `::notice`)."""
+    sev_map = {
+        "error": "error",
+        "high": "error",
+        "warning": "warning",
+        "warn": "warning",
+        "medium": "warning",
+        "info": "notice",
+        "low": "notice",
+    }
+    lines: list[str] = []
+    for item in report.get("findings") or []:
+        raw_sev = str(item.get("severity") or "warning").strip().lower()
+        cmd = sev_map.get(raw_sev, "warning")
+        rel_file = _safe_github_rel_path(str(item.get("file") or ""))
+        line_no = max(1, int(item.get("line") or 1))
+        rule_id = str(item.get("rule_id") or "")
+        rule_name = str(item.get("rule_name") or "")
+        title = f"{rule_id} ({rule_name})" if rule_name else rule_id
+        msg_raw = f"{item.get('message', '')} {item.get('suggestion', '')}".strip()
+
+        esc_file = _escape_github_property(rel_file)
+        esc_title = _escape_github_property(title)
+        esc_msg = _escape_github_message(msg_raw)
+        lines.append(f"::{cmd} file={esc_file},line={line_no},title={esc_title}::{esc_msg}")
+    return ("\n".join(lines) + "\n") if lines else ""
+
+
 def render_lint_output(report: dict[str, Any], fmt: str) -> str:
-    """Dispatch lint report rendering by format ('text', 'markdown', 'json', 'sarif')."""
+    """Dispatch lint report rendering by format ('text', 'markdown', 'json', 'sarif', 'github')."""
     if fmt == "text":
         return format_lint_text(report)
     if fmt == "markdown":
@@ -1581,4 +1714,6 @@ def render_lint_output(report: dict[str, Any], fmt: str) -> str:
         return format_lint_json(report)
     if fmt == "sarif":
         return format_lint_sarif(report)
-    raise ValueError(f"Unsupported lint format: {fmt!r}; expected text|markdown|json|sarif")
+    if fmt == "github":
+        return format_lint_github(report)
+    raise ValueError(f"Unsupported lint format: {fmt!r}; expected text|markdown|json|sarif|github")
