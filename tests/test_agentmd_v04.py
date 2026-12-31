@@ -37,13 +37,22 @@ from rsilab.drivers import (
     get_driver as drivers_get_driver,
 )
 from rsilab.md_pruner import (
+    _fmt_dur_short,
+    _fmt_tokens_short,
     build_compile_meta_prompt,
     classify_checklist_tax_verdict,
     export_pack,
+    format_audit_terminal,
+    format_compile_terminal,
+    format_prune_terminal,
     list_packs,
     load_pack,
     parse_markdown_sections,
     reassemble_sections,
+    render_audit_markdown,
+    render_compile_markdown,
+    render_prune_markdown,
+    render_unicode_bar,
     run_audit,
     run_compile,
     run_prune,
@@ -1697,6 +1706,256 @@ class TestPacksAndCli(unittest.TestCase):
                     ),
                     0,
                 )
+
+
+class TestRedesignedReportsAndTerminal(unittest.TestCase):
+    def test_unicode_bar_and_compact_formatters_edge_cases(self) -> None:
+        # None / missing values gracefully return n/a
+        self.assertEqual(render_unicode_bar(None, 100.0), "n/a")
+        self.assertEqual(render_unicode_bar(50.0, None), "n/a")
+        self.assertEqual(render_unicode_bar(None, None), "n/a")
+
+        # Zero denominators and zero/negative values never raise ZeroDivisionError
+        self.assertEqual(render_unicode_bar(0.0, 0.0), "░" * 20)
+        self.assertEqual(render_unicode_bar(10.0, 0.0), "░" * 20)
+        self.assertEqual(render_unicode_bar(0.0, 100.0), "░" * 20)
+        self.assertEqual(render_unicode_bar(-5.0, 100.0), "░" * 20)
+
+        # Scaling and width bounds
+        half = render_unicode_bar(50.0, 100.0, width=20)
+        self.assertEqual(len(half), 20)
+        self.assertEqual(half, "█" * 10 + "░" * 10)
+        over = render_unicode_bar(250.0, 100.0, width=20)
+        self.assertEqual(len(over), 20)
+        self.assertEqual(over, "█" * 20)
+        narrow = render_unicode_bar(1.0, 2.0, width=0)
+        self.assertEqual(len(narrow), 1)
+
+        # Compact formatters
+        self.assertEqual(_fmt_tokens_short(None), "n/a")
+        self.assertEqual(_fmt_tokens_short(36683.75), "36.7k")
+        self.assertEqual(_fmt_tokens_short(1200000), "1.2M")
+        self.assertEqual(_fmt_tokens_short(920), "920")
+        self.assertEqual(_fmt_dur_short(None), "n/a")
+        self.assertEqual(_fmt_dur_short(31.408), "31.4s")
+        self.assertEqual(_fmt_dur_short(0.25), "0.25s")
+        self.assertEqual(_fmt_dur_short(0.0), "0.0s")
+
+    def test_redesigned_audit_report_markdown_and_terminal(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            out_dir = root / "audit_md_test"
+
+            rep = run_audit(
+                manifest=manifest,
+                driver=MockDriver(),
+                model="",
+                out_dir=out_dir,
+                repeats=1,
+                compare_turn_budget=True,
+            )
+            md = (out_dir / "audit_report.md").read_text(encoding="utf-8")
+            self.assertIn("# agentmd Audit Report", md)
+            self.assertIn(f"> **Verdict: {rep['verdict']['label']}** —", md)
+            self.assertIn("## At-a-Glance Comparison", md)
+            self.assertIn("```text", md)
+            self.assertIn("Tokens / task (lower is better)", md)
+            self.assertIn("Duration / task (lower is better)", md)
+            self.assertIn("█", md)
+            self.assertIn("## Recommended Next Step", md)
+            self.assertIn("agentmd ", md)
+            self.assertIn("<details>", md)
+            self.assertIn("<summary>Statistical & Per-Task Details</summary>", md)
+            self.assertIn("p_holm", md)
+            self.assertIn("Cliff's δ", md)
+            self.assertIn("tr01_add", md)
+            self.assertIn("PASS", md)
+
+            # Standalone render_audit_markdown(report) without raw_results works cleanly
+            standalone_md = render_audit_markdown(rep)
+            self.assertIn("# agentmd Audit Report", standalone_md)
+            self.assertIn("tr01_add", standalone_md)
+
+            # Terminal summary check
+            term = format_audit_terminal(rep)
+            term_lines = term.splitlines()
+            self.assertGreaterEqual(len(term_lines), 6)
+            self.assertLessEqual(len(term_lines), 12)
+            self.assertIn(f"Verdict: {rep['verdict']['label']}", term)
+            self.assertIn("█", term)
+            self.assertIn("Pass rate", term)
+
+            # tokens_available=False graceful rendering (Markdown + terminal)
+            runner = root / "plain_audit.py"
+            runner.write_text("print('ok')\n", encoding="utf-8")
+            drv_plain = CustomCommandDriver(f"{sys.executable} {runner} {{prompt_file}}")
+            rep_no_tok = run_audit(
+                manifest=manifest,
+                driver=drv_plain,
+                model="",
+                out_dir=root / "audit_no_tok",
+                repeats=1,
+            )
+            md_no_tok = (root / "audit_no_tok" / "audit_report.md").read_text(encoding="utf-8")
+            self.assertIn("n/a (telemetry unavailable)", md_no_tok)
+            term_no_tok = format_audit_terminal(rep_no_tok)
+            self.assertIn("n/a (tokens unavailable)", term_no_tok)
+
+    def test_redesigned_prune_report_markdown_fallback_and_terminal(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            def _rule(task_id: str, harness: HarnessSnapshot, ws: Path, env: dict[str, str]) -> DriverOutput:
+                md = harness.files["target_markdown"].lower()
+                passed = "core invariants" in md
+                has_tax = "verbose checklist" in md
+                toks = 6000 if has_tax else 2400
+                dur = 0.28 if has_tax else 0.10
+                return DriverOutput(
+                    status="SUCCESS",
+                    exit_code=0,
+                    response="ok",
+                    duration_seconds=dur,
+                    num_turns=4,
+                    input_tokens=toks,
+                    output_tokens=100,
+                    thinking_tokens=0,
+                    cache_read_tokens=0,
+                    total_tokens=toks + 100,
+                    simulated_grade={"passed": passed, "assertions_passed": 1 if passed else 0, "assertions_total": 1, "error_cluster": "", "details": ""},
+                )
+
+            out_dir = root / "prune_md_ok"
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_rule),
+                model="",
+                out_dir=out_dir,
+                strategy="leave-one-out",
+            )
+            md = (out_dir / "prune_report.md").read_text(encoding="utf-8")
+            self.assertIn("# agentmd Prune Report", md)
+            self.assertIn("> **Result:", md)
+            self.assertIn("0 regressions", md)
+            self.assertIn("## Before → After", md)
+            self.assertIn("```text", md)
+            self.assertIn("█", md)
+            self.assertIn("## What Stayed vs. What Got Cut", md)
+            self.assertIn("Kept (pinned)", md)
+            self.assertIn("Kept (required for accuracy)", md)
+            self.assertIn("Cut (slows agent down)", md)
+            self.assertIn("Cut (dead weight)", md)
+            self.assertIn("`KEEP_CRITICAL`", md)
+            self.assertIn("`PRUNE_TAX`", md)
+            self.assertIn("`PRUNE_DEAD_WEIGHT`", md)
+            self.assertIn("```diff", md)
+            self.assertIn("<summary>Confirmation, Greedy-Restore Trace & Raw Metrics</summary>", md)
+
+            term = format_prune_terminal(rep)
+            term_lines = term.splitlines()
+            self.assertGreaterEqual(len(term_lines), 6)
+            self.assertLessEqual(len(term_lines), 12)
+            self.assertIn("Result: PASS", term)
+            self.assertIn("kept", term)
+            self.assertIn("cut", term)
+            self.assertIn("█", term)
+
+            # Interaction fallback banner check
+            md_fb = "# Title\n\n## Guard A\nRule alpha.\n\n## Guard B\nRule beta.\n"
+            repo_fb = _make_temp_git_repo(root / "fb", agents_md=md_fb)
+            mpath_fb = _write_manifest(repo_fb, root / "fb_tasks.json", include_heldout=False)
+            manifest_fb = load_repo_manifest(mpath_fb)
+
+            def _fb_rule(task_id: str, harness: HarnessSnapshot, ws: Path, env: dict[str, str]) -> DriverOutput:
+                text = harness.files["target_markdown"]
+                passed = ("Rule alpha." in text) or ("Rule beta." in text)
+                return DriverOutput(
+                    status="SUCCESS",
+                    exit_code=0,
+                    response="ok",
+                    duration_seconds=0.08,
+                    num_turns=3,
+                    input_tokens=1000,
+                    output_tokens=100,
+                    thinking_tokens=0,
+                    cache_read_tokens=0,
+                    total_tokens=1100,
+                    simulated_grade={"passed": passed, "assertions_passed": 1 if passed else 0, "assertions_total": 1, "error_cluster": "", "details": ""},
+                )
+
+            rep_fb = run_prune(
+                manifest=manifest_fb,
+                driver=MockDriver(task_rule=_fb_rule),
+                model="",
+                out_dir=root / "prune_md_fb",
+                strategy="leave-one-out",
+                max_restore=0,
+            )
+            md_fb_text = render_prune_markdown(rep_fb)
+            self.assertIn("FALLBACK_TO_FULL", md_fb_text)
+            self.assertIn("reverted to full", md_fb_text)
+            self.assertIn("Kept (fallback)", md_fb_text)
+            self.assertIn("Result: FALLBACK", format_prune_terminal(rep_fb))
+
+    def test_redesigned_compile_report_markdown_and_terminal(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=True)
+            manifest = load_repo_manifest(mpath)
+            meta_script = {
+                1: {
+                    "rationale": "concise turn budget",
+                    "markdown": (
+                        "# Repo Instructions\n\n"
+                        "## Core Invariants\n"
+                        "- Preserve public API, check boundary edge cases, and verify with tests.\n\n"
+                        "## Turn Budget Protocol\n"
+                        "- Target 4-6 turns with parallel intake, batched edits, one-shot verification, and stop-when-green.\n"
+                    ),
+                }
+            }
+            out_dir = root / "compile_md_test"
+            rep = run_compile(
+                manifest=manifest,
+                driver=MockDriver(meta_script=meta_script),
+                exec_model="",
+                meta_model="",
+                out_dir=out_dir,
+                rounds=1,
+                repeats=1,
+                parallel=2,
+            )
+            md = (out_dir / "compile_report.md").read_text(encoding="utf-8")
+            self.assertIn("# agentmd Compile Report", md)
+            self.assertIn("> **Result:", md)
+            self.assertIn("## Before → After", md)
+            self.assertIn("```text", md)
+            self.assertIn("█", md)
+            self.assertIn("## Evolution & Auto-Prune Highlights", md)
+            self.assertIn("## Sealed Held-Out Result", md)
+            self.assertIn("```diff", md)
+            self.assertIn("<summary>Round History & Raw Metrics</summary>", md)
+
+            # Standalone render_compile_markdown reads compiled_diff_path cleanly
+            standalone_md = render_compile_markdown(rep)
+            self.assertIn("# agentmd Compile Report", standalone_md)
+            self.assertIn("```diff", standalone_md)
+
+            term = format_compile_terminal(rep)
+            term_lines = term.splitlines()
+            self.assertGreaterEqual(len(term_lines), 6)
+            self.assertLessEqual(len(term_lines), 12)
+            self.assertIn("agentmd compile |", term)
+            self.assertIn("Result:", term)
+            self.assertIn("█", term)
+            self.assertIn("Held-out", term)
 
 
 if __name__ == "__main__":

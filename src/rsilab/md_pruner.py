@@ -490,34 +490,322 @@ def _strip_internal_vectors(variants_map: dict[str, dict[str, Any]]) -> dict[str
 
 
 # ---------------------------------------------------------------------------
+# Visual Formatting Helpers (Pure Stdlib)
+# ---------------------------------------------------------------------------
+
+DEFAULT_BAR_WIDTH = 20
+
+
+def render_unicode_bar(
+    value: float | None,
+    max_value: float | None,
+    *,
+    width: int = DEFAULT_BAR_WIDTH,
+) -> str:
+    """Render a fixed-width Unicode horizontal bar (`█`/`░`) with graceful `n/a` and zero handling."""
+    if value is None or max_value is None:
+        return "n/a"
+    bar_width = max(1, int(width))
+    val = float(value)
+    denom = float(max_value)
+    if denom <= 0.0 or val <= 0.0:
+        return "░" * bar_width
+    ratio = min(1.0, max(0.0, val / denom))
+    filled = int(round(ratio * bar_width))
+    return ("█" * filled) + ("░" * (bar_width - filled))
+
+
+def _fmt_tokens_short(value: float | int | None) -> str:
+    """Format token counts compactly (e.g., 36.7k, 1.2M, n/a)."""
+    if value is None:
+        return "n/a"
+    val = float(value)
+    abs_val = abs(val)
+    if abs_val >= 1_000_000.0:
+        return f"{val / 1_000_000.0:.1f}M"
+    if abs_val >= 1_000.0:
+        return f"{val / 1_000.0:.1f}k"
+    return f"{int(round(val))}"
+
+
+def _fmt_dur_short(seconds: float | None) -> str:
+    """Format durations compactly (e.g., 31.4s, 0.25s, n/a)."""
+    if seconds is None:
+        return "n/a"
+    val = float(seconds)
+    if val == 0.0:
+        return "0.0s"
+    if abs(val) < 1.0:
+        return f"{val:.2f}s"
+    return f"{val:.1f}s"
+
+
+def _fmt_speed_phrase(dur_delta_pct: float) -> str:
+    if dur_delta_pct <= -0.5:
+        return f"{dur_delta_pct:.0f}% faster"
+    if dur_delta_pct >= 0.5:
+        return f"+{dur_delta_pct:.0f}% slower"
+    return "+0% duration"
+
+
+def _fmt_size_phrase(reduction_pct: float) -> str:
+    if reduction_pct >= 0.5:
+        return f"-{reduction_pct:.0f}% smaller"
+    if reduction_pct <= -0.5:
+        return f"+{abs(reduction_pct):.0f}% larger"
+    return "0% size change"
+
+
+def _audit_headline_punchline(report: dict[str, Any]) -> str:
+    label = str(report["verdict"]["label"])
+    target = str(report["target_file"])
+    comp = report["comparisons"]["current_vs_seed"]
+    acc_pp = float(comp["accuracy_delta_pp"])
+    tok_pct = comp.get("token_delta_pct")
+    dur_pct = float(comp["duration_delta_pct"])
+    regressed = comp.get("regressed_tasks") or []
+
+    tok_part = f"{tok_pct:+.0f}% tokens" if tok_pct is not None else "tokens n/a (telemetry unavailable)"
+    dur_part = _fmt_speed_phrase(dur_pct)
+
+    if label == "DOUBLE_TAX":
+        return (
+            f"`{target}` adds {tok_part} and runs {dur_part} "
+            f"with {acc_pp:+.1f}pp accuracy vs seed."
+        )
+    if label == "TOKEN_TAX":
+        return (
+            f"`{target}` adds {tok_part} ({dur_part}) "
+            f"with {acc_pp:+.1f}pp accuracy vs seed."
+        )
+    if label == "LATENCY_TAX":
+        return (
+            f"`{target}` runs {dur_part} ({tok_part}) "
+            f"with {acc_pp:+.1f}pp accuracy vs seed."
+        )
+    if label == "REGRESSION":
+        reg_note = f" ({len(regressed)} regressed: {', '.join(regressed)})" if regressed else ""
+        return f"`{target}` dropped accuracy by {acc_pp:+.1f}pp vs seed{reg_note}."
+    if label == "WIN":
+        if acc_pp >= ACCURACY_WIN_PP:
+            return f"`{target}` lifted accuracy by {acc_pp:+.1f}pp ({tok_part}, {dur_part}) vs seed."
+        return f"`{target}` held accuracy ({acc_pp:+.1f}pp) while saving efficiency ({tok_part}, {dur_part}) vs seed."
+    return f"`{target}` showed no material impact ({acc_pp:+.1f}pp accuracy, {tok_part}, {dur_part}) vs seed."
+
+
+def _audit_recommended_next_step(report: dict[str, Any]) -> tuple[str, str]:
+    label = str(report["verdict"]["label"])
+    driver = str(report["driver"])
+    target = str(report["target_file"])
+    comps = report["comparisons"]
+    tb_comp = comps.get("turn_budget_vs_current")
+    tb_wins = bool(
+        tb_comp
+        and (
+            (tb_comp.get("token_delta_pct") is not None and float(tb_comp["token_delta_pct"]) <= -10.0)
+            or float(tb_comp["duration_delta_pct"]) <= -10.0
+        )
+    )
+
+    if label in {"DOUBLE_TAX", "TOKEN_TAX", "LATENCY_TAX", "REGRESSION"}:
+        if tb_wins:
+            sentence = (
+                "Prune the bloat sections causally (with zero-regression confirmation), "
+                "or swap in the built-in turn-budget pack:"
+            )
+            cmd = (
+                f"agentmd prune --tasks .agentmd/tasks.json --driver {driver} --strategy leave-one-out\n"
+                f"# or: agentmd pack --export turn-budget-core --out {target}"
+            )
+            return sentence, cmd
+        sentence = "Run causal section pruning to strip dead-weight and tax sections behind a zero-regression gate:"
+        cmd = f"agentmd prune --tasks .agentmd/tasks.json --driver {driver} --strategy leave-one-out"
+        return sentence, cmd
+    if label == "WIN":
+        if tb_wins:
+            sentence = (
+                f"`{target}` already beats seed, and `turn_budget` saves even more — "
+                "prune remaining dead-weight sections to tighten it further:"
+            )
+        else:
+            sentence = (
+                f"`{target}` already beats seed — run a quick causal prune to check if any unused sections can be dropped:"
+            )
+        cmd = f"agentmd prune --tasks .agentmd/tasks.json --driver {driver} --strategy leave-one-out"
+        return sentence, cmd
+    sentence = (
+        f"`{target}` adds little over a 2-line seed — try exporting the concise turn-budget pack or pruning unused rules:"
+    )
+    cmd = f"agentmd pack --export turn-budget-core --out {target}"
+    return sentence, cmd
+
+
+def _per_task_raw_summary(
+    raw_results: dict[str, list[AttemptResult]],
+    variant_names: list[str],
+    task_ids: list[str],
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Aggregate raw AttemptResults into per-variant, per-task means (pass rate, tokens, duration)."""
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for vname in variant_names:
+        grouped: dict[str, list[AttemptResult]] = defaultdict(list)
+        for r in raw_results.get(vname, []):
+            grouped[r.task_id].append(r)
+        per_task: dict[str, dict[str, Any]] = {}
+        for tid in task_ids:
+            rows = grouped.get(tid, [])
+            if not rows:
+                continue
+            score = sum(1.0 if r.passed else 0.0 for r in rows) / len(rows)
+            tok_avail = all(r.tokens_available for r in rows)
+            tok_mean = (sum(r.total_tokens for r in rows) / len(rows)) if tok_avail else None
+            dur_mean = sum(r.duration_seconds for r in rows) / len(rows)
+            per_task[tid] = {
+                "score": score,
+                "tokens": tok_mean,
+                "duration": dur_mean,
+            }
+        out[vname] = per_task
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Audit (`agentmd audit`)
 # ---------------------------------------------------------------------------
 
-def render_audit_markdown(report: dict[str, Any]) -> str:
-    """Render audit report as Markdown."""
+def render_audit_markdown(
+    report: dict[str, Any],
+    *,
+    raw_results: dict[str, list[AttemptResult]] | None = None,
+) -> str:
+    """Render audit report as scannable executive Markdown with collapsible statistical details."""
     verdict = report["verdict"]
     variants = report["variants"]
     comps = report["comparisons"]
     cur_vs_seed = comps["current_vs_seed"]
+    variant_order = [k for k in ("seed", "current", "turn_budget") if k in variants] + [
+        k for k in variants.keys() if k not in {"seed", "current", "turn_budget"}
+    ]
+    punchline = _audit_headline_punchline(report)
 
     lines = [
         f"# agentmd Audit Report: `{report['target_file']}`",
         "",
-        f"**Verdict:** `{verdict['label']}` — {verdict['reason']}",
+        f"> **Verdict: {verdict['label']}** — {punchline}",
         "",
-        "## Configuration",
-        f"- **Created:** `{report['created_at']}`",
-        f"- **Driver:** `{report['driver']}` | **Model:** `{report['model'] or '(default)'}`",
-        f"- **Split:** `{report['split']}` | **Tasks:** `{report['n_tasks']}` | **Repeats:** `{report['repeats']}` | **Parallel:** `{report['parallel']}`",
-        f"- **Tokens Telemetry Available:** `{report['tokens_available']}`",
+        "## At-a-Glance Comparison",
         "",
-        "## Variant Summary (Per-Task Collapsed Means, 95% Bootstrap CI)",
-        "",
-        "| Variant | Chars | Accuracy (95% CI) | Tokens/Task (95% CI) | Duration s/Task (95% CI) |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "| Variant | Size | Pass Rate | Tokens/Task | Duration/Task | vs Seed |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
 
-    for key, row in variants.items():
+    for key in variant_order:
+        row = variants[key]
+        acc_ci = row["ci"]["accuracy"]
+        tok_ci = row["ci"]["total_tokens"]
+        dur_ci = row["ci"]["duration_seconds"]
+        pass_s = f"{acc_ci['mean'] * 100:.1f}% ({row['passed_attempts']}/{row['attempts']})"
+        tok_s = _fmt_tokens_short(tok_ci["mean"]) if tok_ci is not None else "n/a"
+        dur_s = _fmt_dur_short(dur_ci["mean"])
+        if key == "seed":
+            vs_seed = "baseline"
+        else:
+            ckey = f"{key}_vs_seed"
+            comp = comps.get(ckey)
+            if comp is not None:
+                tok_d = f"{comp['token_delta_pct']:+.1f}% tok" if comp["token_delta_pct"] is not None else "tokens n/a"
+                vs_seed = f"{comp['accuracy_delta_pp']:+.1f}pp acc, {tok_d}, {comp['duration_delta_pct']:+.1f}% dur"
+            else:
+                vs_seed = "n/a"
+        lines.append(
+            f"| `{key}` | {row['char_count']:,} chars | {pass_s} | {tok_s} | {dur_s} | {vs_seed} |"
+        )
+
+    # Visual comparison bars
+    tok_means = [
+        float(variants[k]["ci"]["total_tokens"]["mean"])
+        for k in variant_order
+        if variants[k]["ci"].get("total_tokens") is not None
+    ]
+    max_tok = max(tok_means) if tok_means else None
+    dur_means = [float(variants[k]["ci"]["duration_seconds"]["mean"]) for k in variant_order]
+    max_dur = max(dur_means) if dur_means else 0.0
+    label_w = max(len(k) for k in variant_order)
+
+    bar_lines = ["Tokens / task (lower is better)"]
+    if report.get("tokens_available") and max_tok is not None:
+        for key in variant_order:
+            t_mean = float(variants[key]["ci"]["total_tokens"]["mean"])
+            bar = render_unicode_bar(t_mean, max_tok)
+            val_s = _fmt_tokens_short(t_mean)
+            if key == "seed":
+                note = "(baseline)"
+            else:
+                comp = comps.get(f"{key}_vs_seed")
+                extra = comps.get(f"{key}_vs_current") if key != "current" else None
+                parts: list[str] = []
+                if comp and comp.get("token_delta_pct") is not None:
+                    parts.append(f"{comp['token_delta_pct']:+.1f}% vs seed")
+                if extra and extra.get("token_delta_pct") is not None:
+                    parts.append(f"{extra['token_delta_pct']:+.1f}% vs current")
+                note = f"({', '.join(parts)})" if parts else ""
+            bar_lines.append(f"  {key:<{label_w}}  {bar}  {val_s:>6}  {note}".rstrip())
+    else:
+        for key in variant_order:
+            bar_lines.append(f"  {key:<{label_w}}  n/a (telemetry unavailable)")
+
+    bar_lines.append("")
+    bar_lines.append("Duration / task (lower is better)")
+    for key in variant_order:
+        d_mean = float(variants[key]["ci"]["duration_seconds"]["mean"])
+        bar = render_unicode_bar(d_mean, max_dur)
+        val_s = _fmt_dur_short(d_mean)
+        if key == "seed":
+            note = "(baseline)"
+        else:
+            comp = comps.get(f"{key}_vs_seed")
+            extra = comps.get(f"{key}_vs_current") if key != "current" else None
+            parts = []
+            if comp:
+                parts.append(f"{comp['duration_delta_pct']:+.1f}% vs seed")
+            if extra:
+                parts.append(f"{extra['duration_delta_pct']:+.1f}% vs current")
+            note = f"({', '.join(parts)})" if parts else ""
+        bar_lines.append(f"  {key:<{label_w}}  {bar}  {val_s:>6}  {note}".rstrip())
+
+    lines.extend(["", "### Visual Comparison", "", "```text", *bar_lines, "```"])
+
+    next_sentence, next_cmd = _audit_recommended_next_step(report)
+    lines.extend(
+        [
+            "",
+            "## Recommended Next Step",
+            "",
+            next_sentence,
+            "",
+            "```sh",
+            next_cmd,
+            "```",
+            "",
+            "<details>",
+            "<summary>Statistical & Per-Task Details</summary>",
+            "",
+            "### Configuration",
+            f"- **Created:** `{report['created_at']}`",
+            f"- **Driver:** `{report['driver']}` | **Model:** `{report['model'] or '(default)'}`",
+            f"- **Split:** `{report['split']}` | **Tasks:** `{report['n_tasks']}` | **Repeats:** `{report['repeats']}` | **Parallel:** `{report['parallel']}`",
+            f"- **Tokens Telemetry Available:** `{report['tokens_available']}`",
+            f"- **Verdict Reason:** `{verdict['label']}` — {verdict['reason']}",
+            "",
+            "### Variant Summary (Per-Task Collapsed Means, 95% Bootstrap CI)",
+            "",
+            "| Variant | Chars | Accuracy (95% CI) | Tokens/Task (95% CI) | Duration s/Task (95% CI) |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+    )
+
+    for key in variant_order:
+        row = variants[key]
         acc_ci = row["ci"]["accuracy"]
         tok_ci = row["ci"]["total_tokens"]
         dur_ci = row["ci"]["duration_seconds"]
@@ -533,9 +821,9 @@ def render_audit_markdown(report: dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## Paired Statistical Comparisons",
+            "### Paired Statistical Comparisons",
             "",
-            "| Comparison | Accuracy Diff (p, p_holm, Cliff's d) | Token Delta % (CI Width Red %, p_holm) | Duration Delta % (CI Width Red %, p_holm) |",
+            "| Comparison | Accuracy Diff (p, p_holm, Cliff's δ) | Token Delta % (CI Width Red %, p_holm, δ) | Duration Delta % (CI Width Red %, p_holm, δ) |",
             "| --- | --- | --- | --- |",
         ]
     )
@@ -545,29 +833,67 @@ def render_audit_markdown(report: dict[str, Any]) -> str:
         tok_m = comp.get("total_tokens")
         acc_col = (
             f"{comp['accuracy_delta_pp']:+.1f}pp "
-            f"(p={acc_m['p_value']:.4f}, p_holm={acc_m['p_holm']:.4f}, d={acc_m['cliffs_delta']:+.2f})"
+            f"(p={acc_m['p_value']:.4f}, p_holm={acc_m['p_holm']:.4f}, δ={acc_m['cliffs_delta']:+.2f})"
         )
         if tok_m is not None and comp["token_delta_pct"] is not None:
             tok_col = (
                 f"{comp['token_delta_pct']:+.1f}% "
-                f"(CI red {comp['token_ci_width_reduction_pct']:+.1f}%, p_holm={tok_m['p_holm']:.4f})"
+                f"(CI red {comp['token_ci_width_reduction_pct']:+.1f}%, p_holm={tok_m['p_holm']:.4f}, δ={tok_m['cliffs_delta']:+.2f})"
             )
         else:
             tok_col = "n/a (telemetry unavailable)"
         dur_col = (
             f"{comp['duration_delta_pct']:+.1f}% "
-            f"(CI red {comp['duration_ci_width_reduction_pct']:+.1f}%, p_holm={dur_m['p_holm']:.4f})"
+            f"(CI red {comp['duration_ci_width_reduction_pct']:+.1f}%, p_holm={dur_m['p_holm']:.4f}, δ={dur_m['cliffs_delta']:+.2f})"
         )
         lines.append(f"| `{cname}` | {acc_col} | {tok_col} | {dur_col} |")
+
+    # Per-task table (full pass/token/duration when raw_results supplied, pass/score fallback otherwise)
+    task_ids = list(report.get("task_ids") or sorted(variants[variant_order[0]].get("per_task_scores", {}).keys()))
+    if task_ids:
+        lines.extend(["", "### Per-Task Breakdown", ""])
+        if raw_results is not None:
+            raw_agg = _per_task_raw_summary(raw_results, variant_order, task_ids)
+            hdr = "| Task ID | " + " | ".join(f"`{v}` (Pass / Tok / Dur)" for v in variant_order) + " |"
+            sep = "| --- | " + " | ".join("---" for _ in variant_order) + " |"
+            lines.extend([hdr, sep])
+            for tid in task_ids:
+                cells: list[str] = []
+                for v in variant_order:
+                    cell = raw_agg.get(v, {}).get(tid)
+                    if cell is None:
+                        cells.append("n/a")
+                    else:
+                        pf = "PASS" if cell["score"] >= 1.0 else f"FAIL ({cell['score'] * 100:.0f}%)"
+                        cells.append(f"{pf} / {_fmt_tokens_short(cell['tokens'])} / {_fmt_dur_short(cell['duration'])}")
+                lines.append(f"| `{tid}` | " + " | ".join(cells) + " |")
+        else:
+            hdr = "| Task ID | " + " | ".join(f"`{v}`" for v in variant_order) + " |"
+            sep = "| --- | " + " | ".join("---" for _ in variant_order) + " |"
+            lines.extend([hdr, sep])
+            for tid in task_ids:
+                cells = []
+                for v in variant_order:
+                    sc = variants[v].get("per_task_scores", {}).get(tid)
+                    if sc is None:
+                        cells.append("n/a")
+                    elif sc >= 1.0:
+                        cells.append("PASS (100%)")
+                    else:
+                        cells.append(f"FAIL ({sc * 100:.0f}%)")
+                lines.append(f"| `{tid}` | " + " | ".join(cells) + " |")
 
     lines.extend(
         [
             "",
-            "## Thresholds Used",
+            "### Thresholds Used",
             f"- `WIN`: accuracy lift >= `+{ACCURACY_WIN_PP:.1f}pp`, or flat accuracy with tokens/duration <= `{EFFICIENCY_WIN_PCT:.0f}%`.",
             f"- `TOKEN_TAX` / `LATENCY_TAX` / `DOUBLE_TAX`: flat accuracy with >= `+{TAX_THRESHOLD_PCT:.0f}%` token and/or duration overhead.",
             f"- `REGRESSION`: accuracy drop <= `{ACCURACY_REGRESSION_PP:.1f}pp` or regression on previously passing tasks.",
+            f"- `NEUTRAL`: no material accuracy or efficiency shift within +/-`{TAX_THRESHOLD_PCT:.0f}%`.",
             f"- `current_vs_seed` regressed tasks: `{', '.join(cur_vs_seed['regressed_tasks']) or 'none'}`",
+            "",
+            "</details>",
             "",
         ]
     )
@@ -575,29 +901,70 @@ def render_audit_markdown(report: dict[str, Any]) -> str:
 
 
 def format_audit_terminal(report: dict[str, Any]) -> str:
-    """Render concise terminal summary for `agentmd audit`."""
+    """Render scannable terminal summary with Unicode comparison bars for `agentmd audit`."""
     v = report["verdict"]
-    comp = report["comparisons"]["current_vs_seed"]
-    tok_s = (
-        f"{comp['token_delta_pct']:+.1f}% (CI width red {comp['token_ci_width_reduction_pct']:+.1f}%)"
-        if comp["token_delta_pct"] is not None
-        else "n/a (tokens unavailable)"
-    )
-    lines = [
-        f"agentmd audit | target={report['target_file']} | driver={report['driver']} | tasks={report['n_tasks']} x {report['repeats']}",
-        f"Verdict: {v['label']} — {v['reason']}",
-        f"  current vs seed: acc {comp['accuracy_delta_pp']:+.1f}pp (p={comp['accuracy']['p_value']:.4f}) | tokens {tok_s} | dur {comp['duration_delta_pct']:+.1f}% (CI width red {comp['duration_ci_width_reduction_pct']:+.1f}%)",
+    variants = report["variants"]
+    comps = report["comparisons"]
+    variant_order = [k for k in ("seed", "current", "turn_budget") if k in variants] + [
+        k for k in variants.keys() if k not in {"seed", "current", "turn_budget"}
     ]
-    if "turn_budget_vs_current" in report["comparisons"]:
-        tb = report["comparisons"]["turn_budget_vs_current"]
-        tb_tok = (
-            f"{tb['token_delta_pct']:+.1f}%"
-            if tb["token_delta_pct"] is not None
-            else "n/a"
-        )
-        lines.append(
-            f"  turn_budget vs current: acc {tb['accuracy_delta_pp']:+.1f}pp | tokens {tb_tok} | dur {tb['duration_delta_pct']:+.1f}%"
-        )
+    punchline = _audit_headline_punchline(report).replace("`", "")
+    label_w = max(len(k) for k in variant_order)
+
+    tok_means = [
+        float(variants[k]["ci"]["total_tokens"]["mean"])
+        for k in variant_order
+        if variants[k]["ci"].get("total_tokens") is not None
+    ]
+    max_tok = max(tok_means) if tok_means else None
+    dur_means = [float(variants[k]["ci"]["duration_seconds"]["mean"]) for k in variant_order]
+    max_dur = max(dur_means) if dur_means else 0.0
+
+    lines = [
+        f"agentmd audit | {report['target_file']} | driver={report['driver']} | {report['n_tasks']} tasks x {report['repeats']}",
+        f"Verdict: {v['label']} — {punchline}",
+        "",
+    ]
+
+    for idx, key in enumerate(variant_order):
+        prefix = "  Tokens/task   " if idx == 0 else "                "
+        if report.get("tokens_available") and max_tok is not None:
+            t_mean = float(variants[key]["ci"]["total_tokens"]["mean"])
+            bar = render_unicode_bar(t_mean, max_tok)
+            if key == "seed":
+                note = "(baseline)"
+            elif key == "turn_budget" and "turn_budget_vs_current" in comps and comps["turn_budget_vs_current"].get("token_delta_pct") is not None:
+                note = f"({comps['turn_budget_vs_current']['token_delta_pct']:+.1f}% vs current)"
+            else:
+                c = comps.get(f"{key}_vs_seed")
+                note = f"({c['token_delta_pct']:+.1f}%)" if (c and c.get("token_delta_pct") is not None) else ""
+            lines.append(f"{prefix}{key:<{label_w}}  {bar}  {_fmt_tokens_short(t_mean):>6}  {note}".rstrip())
+        else:
+            lines.append(f"{prefix}{key:<{label_w}}  n/a (tokens unavailable)")
+
+    for idx, key in enumerate(variant_order):
+        prefix = "  Duration/task " if idx == 0 else "                "
+        d_mean = float(variants[key]["ci"]["duration_seconds"]["mean"])
+        bar = render_unicode_bar(d_mean, max_dur)
+        if key == "seed":
+            note = "(baseline)"
+        elif key == "turn_budget" and "turn_budget_vs_current" in comps:
+            note = f"({comps['turn_budget_vs_current']['duration_delta_pct']:+.1f}% vs current)"
+        else:
+            c = comps.get(f"{key}_vs_seed")
+            note = f"({c['duration_delta_pct']:+.1f}%)" if c else ""
+        lines.append(f"{prefix}{key:<{label_w}}  {bar}  {_fmt_dur_short(d_mean):>6}  {note}".rstrip())
+
+    pass_parts = []
+    for key in variant_order:
+        mean_pct = variants[key]["mean_score"] * 100.0
+        if key == "seed":
+            pass_parts.append(f"seed {mean_pct:.1f}%")
+        else:
+            c = comps.get(f"{key}_vs_seed")
+            delta_s = f" ({c['accuracy_delta_pp']:+.1f}pp)" if c else ""
+            pass_parts.append(f"{key} {mean_pct:.1f}%{delta_s}")
+    lines.append(f"  Pass rate     {' | '.join(pass_parts)}")
     return "\n".join(lines)
 
 
@@ -716,7 +1083,7 @@ def run_audit(
         encoding="utf-8",
     )
     (out_path / "audit_report.md").write_text(
-        render_audit_markdown(report),
+        render_audit_markdown(report, raw_results=raw_results),
         encoding="utf-8",
     )
     return report
@@ -738,51 +1105,231 @@ def _unified_diff_markdown(old_md: str, new_md: str, label: str) -> str:
     )
 
 
-def render_prune_markdown(report: dict[str, Any]) -> str:
-    """Render causal pruning report as Markdown."""
-    conf = report["confirmation"]
-    eff_thresh = float(report.get("efficiency_keep_threshold_pct", EFFICIENCY_KEEP_THRESHOLD_PCT))
-    lines = [
-        f"# agentmd Causal Prune Report: `{report['target_file']}`",
-        "",
-        "## Overview",
-        f"- **Created:** `{report['created_at']}`",
-        f"- **Strategy:** `{report['strategy']}` | **Driver:** `{report['driver']}` | **Model:** `{report['model'] or '(default)'}`",
-        f"- **Tasks:** `{report['n_tasks']}` (`split={report['split']}`) | **Repeats:** `{report['repeats']}`",
-        f"- **Efficiency Keep Threshold:** `+{eff_thresh:.1f}%`",
-        f"- **Chars:** `{report['original_chars']:,}` -> `{report['final_chars']:,}` (`{report['char_reduction_pct']:+.1f}%`)",
-        f"- **Confirmation Pass:** `{'PASS' if conf['passed'] else 'FALLBACK_TO_FULL'}` (interaction_fallback=`{report['interaction_fallback']}`, restores=`{len(report['restore_history'])}`)",
-        f"- **In-Place Applied:** `{report['in_place_written']}`",
-        "",
-        "## Section Classification",
-        "",
-        "| Slug | Heading | Chars | Label | Final Status | Acc Effect (pp) | Token Effect (%) | Dur Effect (%) |",
-        "| --- | --- | ---: | --- | --- | ---: | ---: | ---: |",
-    ]
-    for sec in report["sections"]:
-        tok_eff = (
-            f"{sec['token_effect_pct']:+.1f}%"
-            if sec.get("token_effect_pct") is not None
-            else "n/a"
-        )
-        lines.append(
-            f"| `{sec['slug']}` | {sec['heading'][:40]} | {sec['char_count']:,} | "
-            f"`{sec['classification']}` | `{sec['final_status']}` | "
-            f"{sec['accuracy_effect_pp']:+.1f}pp | {tok_eff} | {sec['duration_effect_pct']:+.1f}% |"
-        )
+def _prune_section_action_and_rationale(
+    sec: dict[str, Any],
+    *,
+    strategy: str,
+    interaction_fallback: bool,
+    restore_history: list[dict[str, Any]],
+) -> tuple[str, str]:
+    cls = str(sec["classification"])
+    final_status = str(sec["final_status"])
+    acc_eff = float(sec.get("accuracy_effect_pp", 0.0))
+    tok_eff = sec.get("token_effect_pct")
+    dur_eff = float(sec.get("duration_effect_pct", 0.0))
+    regressed = sec.get("regressed_tasks") or []
 
-    if report["restore_history"]:
-        lines.extend(["", "## Greedy Interaction Restore History", ""])
-        for step in report["restore_history"]:
-            eff_note = (
-                f", efficiency_regressed=`{step['efficiency_regressed']}`"
-                if "efficiency_regressed" in step
+    if final_status == "restored":
+        eff_triggered = any(bool(st.get("efficiency_regressed")) for st in restore_history)
+        has_eff_signal = (
+            (tok_eff is not None and (float(tok_eff) > 0.0 if strategy == "leave-one-out" else float(tok_eff) < 0.0))
+            or (dur_eff > 0.0 if strategy == "leave-one-out" else dur_eff < 0.0)
+        )
+        if eff_triggered or (acc_eff == 0.0 and not regressed and has_eff_signal):
+            parts = []
+            if tok_eff is not None and abs(float(tok_eff)) >= 0.5:
+                parts.append(f"{float(tok_eff):+.1f}% tok")
+            if abs(dur_eff) >= 0.5:
+                parts.append(f"{dur_eff:+.1f}% dur")
+            detail = f" ({', '.join(parts)} when removed)" if parts else ""
+            return "Restored (needed for speed/cost)", f"Joint removal regressed speed/cost{detail}"
+        return "Restored (needed for accuracy)", "Joint removal caused accuracy regression; restored for 0 regressions"
+
+    if final_status == "kept":
+        if cls == "KEEP_PINNED":
+            if sec.get("is_preamble"):
+                return "Kept (pinned)", "Document preamble (always preserved)"
+            return "Kept (pinned)", "Pinned via --keep-section"
+        if cls == "KEEP_CRITICAL":
+            reg_s = (
+                f"; {len(regressed)} regressed {'task' if len(regressed) == 1 else 'tasks'}"
+                if regressed
                 else ""
             )
-            lines.append(
-                f"- **Restore #{step['iteration']}:** restored `{step['restored_slug']}` -> "
-                f"mean `{step['mean_score'] * 100:.1f}%`, regressed `{step['regressed_tasks'] or 'none'}`{eff_note}"
-            )
+            return "Kept (required for accuracy)", f"Required for accuracy ({acc_eff:+.1f}pp impact{reg_s})"
+        if cls == "KEEP_EFFICIENCY":
+            tok_s = f"{float(tok_eff):+.1f}% tok" if tok_eff is not None else "tok n/a"
+            return "Kept (saves speed/cost)", f"Protects efficiency ({tok_s}, {dur_eff:+.1f}% dur when removed)"
+        if interaction_fallback:
+            return "Kept (fallback)", "Reverted to full document after confirmation failed"
+        return "Kept", "Preserved in final document"
+
+    # final_status == "pruned"
+    if cls == "PRUNE_TAX":
+        rem_tok = sec.get("removal_token_savings_pct")
+        rem_dur = sec.get("removal_duration_savings_pct")
+        saved: list[str] = []
+        if strategy == "leave-one-out":
+            if rem_tok is not None and float(rem_tok) > 0.0:
+                saved.append(f"-{float(rem_tok):.1f}% tok")
+            if rem_dur is not None and float(rem_dur) > 0.0:
+                saved.append(f"-{float(rem_dur):.1f}% dur")
+        else:
+            if tok_eff is not None and float(tok_eff) > 0.0:
+                saved.append(f"+{float(tok_eff):.1f}% tok tax")
+            if dur_eff > 0.0:
+                saved.append(f"+{dur_eff:.1f}% dur tax")
+        detail = ", ".join(saved) if saved else "measurable overhead"
+        return "Cut (slows agent down)", f"Checklist tax removed ({detail}, 0 regressions)"
+
+    return "Cut (dead weight)", "No measurable accuracy or efficiency contribution"
+
+
+def _prune_headline_callout(report: dict[str, Any]) -> str:
+    conf = report["confirmation"]
+    fallback = bool(report["interaction_fallback"])
+    if fallback or not conf["passed"]:
+        reason_parts: list[str] = []
+        if conf.get("regressed_tasks"):
+            reason_parts.append(f"regressed: {', '.join(conf['regressed_tasks'])}")
+        if conf.get("efficiency_regressed") and conf.get("efficiency_reason"):
+            reason_parts.append(str(conf["efficiency_reason"]))
+        reason_s = "; ".join(reason_parts) or "confirmation gate failed"
+        return (
+            f"FALLBACK_TO_FULL — Reverted to full `{report['target_file']}` "
+            f"to protect zero regressions ({reason_s})."
+        )
+
+    size_s = _fmt_size_phrase(float(report["char_reduction_pct"]))
+    dur_delta = conf.get("duration_delta_pct")
+    tok_delta = conf.get("token_delta_pct")
+    parts = [size_s]
+    if dur_delta is not None:
+        parts.append(_fmt_speed_phrase(float(dur_delta)))
+    if tok_delta is not None:
+        if abs(float(tok_delta)) >= 0.5:
+            parts.append(f"{float(tok_delta):+.0f}% tokens")
+        else:
+            parts.append("0% tokens")
+    else:
+        parts.append("tokens n/a")
+    n_reg = len(conf.get("regressed_tasks") or [])
+    parts.append(f"{n_reg} regressions")
+    return " · ".join(parts)
+
+
+def render_prune_markdown(report: dict[str, Any]) -> str:
+    """Render causal pruning report as scannable executive Markdown with collapsible trace."""
+    conf = report["confirmation"]
+    full = report["full_baseline"]
+    fallback = bool(report["interaction_fallback"])
+    eff_thresh = float(report.get("efficiency_keep_threshold_pct", EFFICIENCY_KEEP_THRESHOLD_PCT))
+    headline = _prune_headline_callout(report)
+
+    orig_chars = int(report["original_chars"])
+    final_chars = int(report["final_chars"])
+    max_chars_bar = max(orig_chars, final_chars, 1)
+
+    before_dur = float(full["total_duration_seconds"])
+    after_dur = before_dur if fallback else float(conf["total_duration_seconds"])
+    max_dur_bar = max(before_dur, after_dur)
+
+    tok_avail = bool(full.get("tokens_available") and conf.get("tokens_available"))
+    before_tok = full.get("total_tokens")
+    after_tok = before_tok if fallback else conf.get("total_tokens")
+    max_tok_bar = (
+        max(float(before_tok), float(after_tok))
+        if tok_avail and before_tok is not None and after_tok is not None
+        else None
+    )
+
+    before_acc = float(full["mean_score"]) * 100.0
+    after_acc = before_acc if fallback else float(conf["mean_score"]) * 100.0
+    n_reg = 0 if fallback else len(conf.get("regressed_tasks") or [])
+
+    char_note = (
+        "(reverted to full)"
+        if fallback
+        else f"({-float(report['char_reduction_pct']):+.1f}%)"
+    )
+    dur_note = (
+        "(reverted to full)"
+        if fallback
+        else (f"({float(conf['duration_delta_pct']):+.1f}%)" if conf.get("duration_delta_pct") is not None else "")
+    )
+    tok_note = (
+        "(reverted to full)"
+        if fallback
+        else (f"({float(conf['token_delta_pct']):+.1f}%)" if conf.get("token_delta_pct") is not None else "")
+    )
+    acc_note = "(reverted to full)" if fallback else f"({n_reg} regressions)"
+
+    bar_lines = [
+        "Size (chars)",
+        f"  Before  {render_unicode_bar(orig_chars, max_chars_bar)}  {orig_chars:>6,} chars",
+        f"  After   {render_unicode_bar(final_chars, max_chars_bar)}  {final_chars:>6,} chars  {char_note}".rstrip(),
+        "",
+        "Duration (total)",
+        f"  Before  {render_unicode_bar(before_dur, max_dur_bar)}  {_fmt_dur_short(before_dur):>6}",
+        f"  After   {render_unicode_bar(after_dur, max_dur_bar)}  {_fmt_dur_short(after_dur):>6}  {dur_note}".rstrip(),
+        "",
+        "Tokens (total)",
+    ]
+    if tok_avail and max_tok_bar is not None:
+        bar_lines.extend(
+            [
+                f"  Before  {render_unicode_bar(before_tok, max_tok_bar)}  {_fmt_tokens_short(before_tok):>6}",
+                f"  After   {render_unicode_bar(after_tok, max_tok_bar)}  {_fmt_tokens_short(after_tok):>6}  {tok_note}".rstrip(),
+            ]
+        )
+    else:
+        bar_lines.extend(
+            [
+                "  Before  n/a (telemetry unavailable)",
+                "  After   n/a (telemetry unavailable)",
+            ]
+        )
+    bar_lines.extend(
+        [
+            "",
+            "Pass Rate",
+            f"  Before  {render_unicode_bar(before_acc, 100.0)}  {before_acc:>5.1f}%",
+            f"  After   {render_unicode_bar(after_acc, 100.0)}  {after_acc:>5.1f}%  {acc_note}".rstrip(),
+        ]
+    )
+
+    lines = [
+        f"# agentmd Prune Report: `{report['target_file']}`",
+        "",
+        f"> **Result: {headline}**",
+        "",
+        "## Before → After",
+        "",
+        "```text",
+        *bar_lines,
+        "```",
+        "",
+        "## What Stayed vs. What Got Cut",
+        "",
+        "| Section | Size | Code | Action | Why |",
+        "| --- | ---: | --- | --- | --- |",
+    ]
+
+    for sec in report["sections"]:
+        action, rationale = _prune_section_action_and_rationale(
+            sec,
+            strategy=str(report["strategy"]),
+            interaction_fallback=fallback,
+            restore_history=list(report.get("restore_history") or []),
+        )
+        heading_disp = sec["heading"][:40] if not sec.get("is_preamble") else "preamble"
+        lines.append(
+            f"| `{sec['slug']}` ({heading_disp}) | {sec['char_count']:,} chars | "
+            f"`{sec['classification']}` | **{action}** | {rationale} |"
+        )
+
+    diff_text = str(report.get("unified_diff") or "")
+    if diff_text.strip():
+        lines.extend(
+            [
+                "",
+                "## Diff (`pruned.diff`)",
+                "",
+                "```diff",
+                diff_text.rstrip("\n"),
+                "```",
+            ]
+        )
 
     tok_delta_s = (
         f"{conf['token_delta_pct']:+.1f}%"
@@ -796,36 +1343,130 @@ def render_prune_markdown(report: dict[str, Any]) -> str:
     )
     eff_reg = bool(conf.get("efficiency_regressed", False))
     eff_reason = str(conf.get("efficiency_reason") or "none")
+
     lines.extend(
         [
             "",
-            "## Confirmation Pass vs Full",
-            f"- **Full Mean:** `{report['full_baseline']['mean_score'] * 100:.1f}%` | **Final Mean:** `{conf['mean_score'] * 100:.1f}%`",
+            "<details>",
+            "<summary>Confirmation, Greedy-Restore Trace & Raw Metrics</summary>",
+            "",
+            "### Configuration & Confirmation Gate",
+            f"- **Created:** `{report['created_at']}`",
+            f"- **Strategy:** `{report['strategy']}` | **Driver:** `{report['driver']}` | **Model:** `{report['model'] or '(default)'}`",
+            f"- **Tasks:** `{report['n_tasks']}` (`split={report['split']}`) | **Repeats:** `{report['repeats']}` | **Parallel:** `{report['parallel']}`",
+            f"- **Efficiency Keep Threshold:** `+{eff_thresh:.1f}%`",
+            f"- **Chars:** `{orig_chars:,}` -> `{final_chars:,}` (`{-float(report['char_reduction_pct']):+.1f}%`)",
+            f"- **Confirmation Pass:** `{'PASS' if conf['passed'] else 'FALLBACK_TO_FULL'}` (interaction_fallback=`{fallback}`, restores=`{len(report['restore_history'])}`)",
+            f"- **Full Mean:** `{before_acc:.1f}%` | **Final Mean:** `{float(conf['mean_score']) * 100:.1f}%`",
             f"- **Regressed Tasks:** `{', '.join(conf['regressed_tasks']) or 'none'}`",
             f"- **Efficiency Delta vs Full:** tokens `{tok_delta_s}`, duration `{dur_delta_s}` | **Efficiency Regressed:** `{eff_reg}` (`{eff_reason}`)",
-            "",
+            f"- **In-Place Applied:** `{report['in_place_written']}`",
         ]
     )
+
+    if report["restore_history"]:
+        lines.extend(["", "### Greedy Interaction Restore Trace", ""])
+        for step in report["restore_history"]:
+            eff_note = (
+                f", efficiency_regressed=`{step['efficiency_regressed']}`"
+                if "efficiency_regressed" in step
+                else ""
+            )
+            reason_note = f" ({step['efficiency_reason']})" if step.get("efficiency_reason") else ""
+            lines.append(
+                f"- **Restore #{step['iteration']}:** restored `{step['restored_slug']}` -> "
+                f"`{'PASS' if step.get('passed') else 'FAIL'}` | mean `{step['mean_score'] * 100:.1f}%`, "
+                f"regressed `{step['regressed_tasks'] or 'none'}`{eff_note}{reason_note}"
+            )
+
+    lines.extend(
+        [
+            "",
+            "### Raw Section Attribution",
+            "",
+            "| Slug | Heading | Chars | Label | Final Status | Acc Effect (pp) | Token Effect (%) | Dur Effect (%) |",
+            "| --- | --- | ---: | --- | --- | ---: | ---: | ---: |",
+        ]
+    )
+    for sec in report["sections"]:
+        tok_eff = (
+            f"{sec['token_effect_pct']:+.1f}%"
+            if sec.get("token_effect_pct") is not None
+            else "n/a"
+        )
+        lines.append(
+            f"| `{sec['slug']}` | {sec['heading'][:40]} | {sec['char_count']:,} | "
+            f"`{sec['classification']}` | `{sec['final_status']}` | "
+            f"{sec['accuracy_effect_pp']:+.1f}pp | {tok_eff} | {sec['duration_effect_pct']:+.1f}% |"
+        )
+
+    lines.extend(["", "</details>", ""])
     return "\n".join(lines)
 
 
 def format_prune_terminal(report: dict[str, Any]) -> str:
-    """Render concise terminal summary for `agentmd prune`."""
+    """Render scannable terminal summary with Before -> After Unicode bars for `agentmd prune`."""
     conf = report["confirmation"]
+    full = report["full_baseline"]
+    fallback = bool(report["interaction_fallback"])
     kept_n = sum(1 for s in report["sections"] if s["final_status"] in {"kept", "restored"})
     pruned_n = sum(1 for s in report["sections"] if s["final_status"] == "pruned")
-    eff_note = (
-        f", efficiency_regressed={conf.get('efficiency_regressed', False)}"
-        + (f" ({conf['efficiency_reason']})" if conf.get("efficiency_reason") else "")
+    status_word = "PASS" if (conf["passed"] and not fallback) else "FALLBACK"
+    headline = _prune_headline_callout(report).replace("`", "")
+
+    orig_chars = int(report["original_chars"])
+    final_chars = int(report["final_chars"])
+    max_chars_bar = max(orig_chars, final_chars, 1)
+
+    before_dur = float(full["total_duration_seconds"])
+    after_dur = before_dur if fallback else float(conf["total_duration_seconds"])
+    max_dur_bar = max(before_dur, after_dur)
+
+    tok_avail = bool(full.get("tokens_available") and conf.get("tokens_available"))
+    before_tok = full.get("total_tokens")
+    after_tok = before_tok if fallback else conf.get("total_tokens")
+    max_tok_bar = (
+        max(float(before_tok), float(after_tok))
+        if tok_avail and before_tok is not None and after_tok is not None
+        else None
     )
-    return (
-        f"agentmd prune ({report['strategy']}) | {report['target_file']} | "
-        f"sections kept={kept_n}, pruned={pruned_n} | chars {report['original_chars']} -> {report['final_chars']} ({report['char_reduction_pct']:+.1f}%)\n"
-        f"  confirmation: {'PASS' if conf['passed'] else 'FALLBACK'} "
-        f"(full={report['full_baseline']['mean_score'] * 100:.1f}%, final={conf['mean_score'] * 100:.1f}%, "
-        f"restores={len(report['restore_history'])}, interaction_fallback={report['interaction_fallback']}, "
-        f"in_place_written={report['in_place_written']}{eff_note})"
+
+    size_delta_s = "(reverted)" if fallback else f"({-float(report['char_reduction_pct']):+.1f}%)"
+    dur_delta_s = (
+        "(reverted)"
+        if fallback
+        else (f"({float(conf['duration_delta_pct']):+.1f}%)" if conf.get("duration_delta_pct") is not None else "")
     )
+    tok_delta_s = (
+        "(reverted)"
+        if fallback
+        else (f"({float(conf['token_delta_pct']):+.1f}%)" if conf.get("token_delta_pct") is not None else "")
+    )
+
+    lines = [
+        f"agentmd prune ({report['strategy']}) | {report['target_file']} | driver={report['driver']} | {report['n_tasks']} tasks x {report['repeats']}",
+        f"Result: {status_word} — {headline} (kept {kept_n}, cut {pruned_n})",
+        "",
+        f"  Size      Before  {render_unicode_bar(orig_chars, max_chars_bar)}  {orig_chars:>6,} chars",
+        f"            After   {render_unicode_bar(final_chars, max_chars_bar)}  {final_chars:>6,} chars  {size_delta_s}".rstrip(),
+        f"  Duration  Before  {render_unicode_bar(before_dur, max_dur_bar)}  {_fmt_dur_short(before_dur):>6}",
+        f"            After   {render_unicode_bar(after_dur, max_dur_bar)}  {_fmt_dur_short(after_dur):>6}  {dur_delta_s}".rstrip(),
+    ]
+    if tok_avail and max_tok_bar is not None:
+        lines.extend(
+            [
+                f"  Tokens    Before  {render_unicode_bar(before_tok, max_tok_bar)}  {_fmt_tokens_short(before_tok):>6}",
+                f"            After   {render_unicode_bar(after_tok, max_tok_bar)}  {_fmt_tokens_short(after_tok):>6}  {tok_delta_s}".rstrip(),
+            ]
+        )
+    else:
+        lines.append("  Tokens    n/a (tokens unavailable)")
+
+    lines.append(
+        f"  Pass rate {full['mean_score'] * 100:.1f}% -> {(full['mean_score'] if fallback else conf['mean_score']) * 100:.1f}% "
+        f"(regressed={len(conf['regressed_tasks'])}, restores={len(report['restore_history'])}, in_place={report['in_place_written']})"
+    )
+    return "\n".join(lines)
 
 
 def run_prune(
@@ -1432,22 +2073,200 @@ def _evaluate_compile_pareto_gate(
     }
 
 
-def render_compile_markdown(report: dict[str, Any]) -> str:
-    """Render compile report as Markdown."""
+def _compile_headline_callout(report: dict[str, Any]) -> str:
+    init_c = int(report["initial_chars"])
+    final_c = int(report["final_chars"])
+    size_red = ((init_c - final_c) / init_c) * 100.0 if init_c > 0 else 0.0
+    parts = [
+        f"{report['rounds_accepted']}/{report['rounds_proposed']} rounds promoted",
+        _fmt_size_phrase(size_red),
+    ]
+    hv = report.get("heldout_verification")
+    if hv is not None:
+        c = hv["compiled_vs_initial"]
+        tok_s = f"{c['token_delta_pct']:+.0f}% tokens" if c.get("token_delta_pct") is not None else "tokens n/a"
+        dur_s = _fmt_speed_phrase(float(c["duration_delta_pct"]))
+        parts.append(
+            f"Held-out: {hv['compiled']['mean_score'] * 100:.1f}% ({c['accuracy_delta_pp']:+.1f}pp), {tok_s}, {dur_s}"
+        )
+    elif report.get("prune_summary"):
+        ps = report["prune_summary"]
+        parts.append(f"Auto-prune: {'PASS' if ps['confirmation_passed'] else 'FALLBACK'}")
+    return " · ".join(parts)
+
+
+def render_compile_markdown(
+    report: dict[str, Any],
+    *,
+    diff_text: str | None = None,
+) -> str:
+    """Render compile report as scannable executive Markdown with collapsible round history."""
+    init_c = int(report["initial_chars"])
+    final_c = int(report["final_chars"])
+    max_chars_bar = max(init_c, final_c, 1)
+    size_delta_pct = _pct_delta(float(final_c), float(init_c))
+    headline = _compile_headline_callout(report)
+
+    bar_lines = [
+        "Size (chars)",
+        f"  Initial   {render_unicode_bar(init_c, max_chars_bar)}  {init_c:>6,} chars",
+        f"  Compiled  {render_unicode_bar(final_c, max_chars_bar)}  {final_c:>6,} chars  ({size_delta_pct:+.1f}%)",
+    ]
+
+    hv = report.get("heldout_verification")
+    if hv is not None:
+        ho_init = hv["initial"]
+        ho_comp = hv["compiled"]
+        c = hv["compiled_vs_initial"]
+
+        init_dur = float(ho_init["ci"]["duration_seconds"]["mean"])
+        comp_dur = float(ho_comp["ci"]["duration_seconds"]["mean"])
+        max_dur = max(init_dur, comp_dur)
+        bar_lines.extend(
+            [
+                "",
+                "Sealed Held-Out Duration / task",
+                f"  Initial   {render_unicode_bar(init_dur, max_dur)}  {_fmt_dur_short(init_dur):>6}",
+                f"  Compiled  {render_unicode_bar(comp_dur, max_dur)}  {_fmt_dur_short(comp_dur):>6}  ({c['duration_delta_pct']:+.1f}%)",
+                "",
+                "Sealed Held-Out Tokens / task",
+            ]
+        )
+        if c.get("tokens_available") and ho_init["ci"].get("total_tokens") and ho_comp["ci"].get("total_tokens"):
+            init_tok = float(ho_init["ci"]["total_tokens"]["mean"])
+            comp_tok = float(ho_comp["ci"]["total_tokens"]["mean"])
+            max_tok = max(init_tok, comp_tok)
+            bar_lines.extend(
+                [
+                    f"  Initial   {render_unicode_bar(init_tok, max_tok)}  {_fmt_tokens_short(init_tok):>6}",
+                    f"  Compiled  {render_unicode_bar(comp_tok, max_tok)}  {_fmt_tokens_short(comp_tok):>6}  ({c['token_delta_pct']:+.1f}%)",
+                ]
+            )
+        else:
+            bar_lines.extend(
+                [
+                    "  Initial   n/a (telemetry unavailable)",
+                    "  Compiled  n/a (telemetry unavailable)",
+                ]
+            )
+        init_acc = float(ho_init["mean_score"]) * 100.0
+        comp_acc = float(ho_comp["mean_score"]) * 100.0
+        bar_lines.extend(
+            [
+                "",
+                "Sealed Held-Out Pass Rate",
+                f"  Initial   {render_unicode_bar(init_acc, 100.0)}  {init_acc:>5.1f}%",
+                f"  Compiled  {render_unicode_bar(comp_acc, 100.0)}  {comp_acc:>5.1f}%  ({c['accuracy_delta_pp']:+.1f}pp)",
+            ]
+        )
+
     lines = [
         f"# agentmd Compile Report: `{report['target_file']}`",
         "",
-        "## Overview",
-        f"- **Created:** `{report['created_at']}`",
-        f"- **Driver:** `{report['driver']}` | **Exec Model:** `{report['exec_model'] or '(default)'}` | **Meta Model:** `{report['meta_model'] or '(default)'}`",
-        f"- **Train Tasks:** `{report['n_train_tasks']}` | **Sealed Held-Out Tasks:** `{report['n_heldout_tasks']}`",
-        f"- **Rounds:** `{report['rounds_accepted']}/{report['rounds_proposed']}` accepted | **Chars:** `{report['initial_chars']:,}` -> `{report['final_chars']:,}` (cap `{report['max_chars']:,}`)",
+        f"> **Result: {headline}**",
         "",
-        "## Evolution Rounds (Train Only)",
+        "## Before → After",
         "",
-        "| Round | Valid | Accepted | Type | Train Mean | Token Delta | Dur Delta | Notes |",
-        "| ---: | :---: | :---: | --- | ---: | ---: | ---: | --- |",
+        "```text",
+        *bar_lines,
+        "```",
+        "",
+        "## Evolution & Auto-Prune Highlights",
+        "",
     ]
+
+    promoted_rounds = [r for r in report["rounds"] if r.get("promoted")]
+    if promoted_rounds:
+        for rnd in promoted_rounds:
+            gd = rnd.get("gate_decision") or {}
+            tok_s = f"{gd['token_delta_pct']:+.1f}% tok" if gd.get("token_delta_pct") is not None else "tok n/a"
+            dur_s = f"{gd.get('duration_delta_pct', 0.0):+.1f}% dur"
+            rat = str(rnd.get("rationale") or "").strip() or "promoted candidate"
+            lines.append(
+                f"- **Round {rnd['round_index']} promoted (`{gd.get('acceptance_type', 'accepted')}`):** "
+                f"train mean `{gd.get('candidate_mean', 0.0) * 100:.1f}%`, {tok_s}, {dur_s} — {rat[:140]}"
+            )
+    else:
+        lines.append(
+            f"- No evolution rounds passed the Pareto zero-regression gate (0/{report['rounds_proposed']} promoted)."
+        )
+
+    if report.get("prune_summary"):
+        ps = report["prune_summary"]
+        status_s = "PASS" if (ps["confirmation_passed"] and not ps["interaction_fallback"]) else "FALLBACK"
+        lines.append(
+            f"- **Post-evolution auto-prune (`{status_s}`):** "
+            f"`{ps['original_chars']:,}` → `{ps['final_chars']:,}` chars (`{-float(ps['char_reduction_pct']):+.1f}%`, "
+            f"interaction_fallback=`{ps['interaction_fallback']}`)."
+        )
+
+    if hv is not None:
+        ho_init = hv["initial"]
+        ho_comp = hv["compiled"]
+        c = hv["compiled_vs_initial"]
+        tok_init_s = _fmt_tokens_short(ho_init["ci"]["total_tokens"]["mean"]) if ho_init["ci"].get("total_tokens") else "n/a"
+        tok_comp_s = _fmt_tokens_short(ho_comp["ci"]["total_tokens"]["mean"]) if ho_comp["ci"].get("total_tokens") else "n/a"
+        tok_d_s = f"{c['token_delta_pct']:+.1f}% tok" if c.get("token_delta_pct") is not None else "tokens n/a"
+        lines.extend(
+            [
+                "",
+                "## Sealed Held-Out Result",
+                "",
+                "| Variant | Size | Pass Rate | Tokens/Task | Duration/Task | Delta |",
+                "| --- | ---: | ---: | ---: | ---: | --- |",
+                (
+                    f"| `initial` | {ho_init['char_count']:,} chars | "
+                    f"{ho_init['mean_score'] * 100:.1f}% ({ho_init['passed_attempts']}/{ho_init['attempts']}) | "
+                    f"{tok_init_s} | {_fmt_dur_short(ho_init['ci']['duration_seconds']['mean'])} | baseline |"
+                ),
+                (
+                    f"| `compiled` | {ho_comp['char_count']:,} chars | "
+                    f"{ho_comp['mean_score'] * 100:.1f}% ({ho_comp['passed_attempts']}/{ho_comp['attempts']}) | "
+                    f"{tok_comp_s} | {_fmt_dur_short(ho_comp['ci']['duration_seconds']['mean'])} | "
+                    f"{c['accuracy_delta_pp']:+.1f}pp acc, {tok_d_s}, {c['duration_delta_pct']:+.1f}% dur |"
+                ),
+            ]
+        )
+
+    resolved_diff = diff_text
+    if resolved_diff is None:
+        if isinstance(report.get("unified_diff"), str):
+            resolved_diff = report["unified_diff"]
+        elif report.get("compiled_diff_path"):
+            dp = Path(str(report["compiled_diff_path"]))
+            if dp.is_file():
+                resolved_diff = dp.read_text(encoding="utf-8")
+
+    if resolved_diff and resolved_diff.strip():
+        lines.extend(
+            [
+                "",
+                "## Diff (`compiled.diff`)",
+                "",
+                "```diff",
+                resolved_diff.rstrip("\n"),
+                "```",
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            "<details>",
+            "<summary>Round History & Raw Metrics</summary>",
+            "",
+            "### Configuration",
+            f"- **Created:** `{report['created_at']}`",
+            f"- **Driver:** `{report['driver']}` | **Exec Model:** `{report['exec_model'] or '(default)'}` | **Meta Model:** `{report['meta_model'] or '(default)'}`",
+            f"- **Train Tasks:** `{report['n_train_tasks']}` | **Sealed Held-Out Tasks:** `{report['n_heldout_tasks']}`",
+            f"- **Rounds:** `{report['rounds_accepted']}/{report['rounds_proposed']}` accepted | **Chars:** `{init_c:,}` -> `{final_c:,}` (cap `{report['max_chars']:,}`)",
+            "",
+            "### Evolution Rounds (Train Only)",
+            "",
+            "| Round | Valid | Accepted | Type | Train Mean | Token Delta | Dur Delta | Notes |",
+            "| ---: | :---: | :---: | --- | ---: | ---: | ---: | --- |",
+        ]
+    )
     for rnd in report["rounds"]:
         gd = rnd.get("gate_decision") or {}
         tok_s = f"{gd['token_delta_pct']:+.1f}%" if gd.get("token_delta_pct") is not None else "n/a"
@@ -1460,49 +2279,74 @@ def render_compile_markdown(report: dict[str, Any]) -> str:
             f"{mean_s} | {tok_s} | {dur_s} | {note} |"
         )
 
-    if report.get("prune_summary"):
-        ps = report["prune_summary"]
+    if hv is not None:
+        c = hv["compiled_vs_initial"]
+        acc_m = c["accuracy"]
+        dur_m = c["duration_seconds"]
+        tok_m = c.get("total_tokens")
+        tok_stat = (
+            f"{c['token_delta_pct']:+.1f}% (p={tok_m['p_value']:.4f}, δ={tok_m['cliffs_delta']:+.2f}, CI red {c['token_ci_width_reduction_pct']:+.1f}%)"
+            if tok_m is not None and c.get("token_delta_pct") is not None
+            else "n/a (telemetry unavailable)"
+        )
         lines.extend(
             [
                 "",
-                "## Post-Evolution Causal Prune (Train Split)",
-                f"- **Chars:** `{ps['original_chars']:,}` -> `{ps['final_chars']:,}` (`{ps['char_reduction_pct']:+.1f}%`)",
-                f"- **Confirmation Passed:** `{ps['confirmation_passed']}` (interaction_fallback=`{ps['interaction_fallback']}`)",
+                "### Sealed Held-Out Statistical Details",
+                f"- **Accuracy:** `{c['accuracy_delta_pp']:+.1f}pp` (p=`{acc_m['p_value']:.4f}`, δ=`{acc_m['cliffs_delta']:+.2f}`)",
+                f"- **Tokens:** {tok_stat}",
+                f"- **Duration:** `{c['duration_delta_pct']:+.1f}%` (p=`{dur_m['p_value']:.4f}`, δ=`{dur_m['cliffs_delta']:+.2f}`, CI red `{c['duration_ci_width_reduction_pct']:+.1f}%`)",
+                f"- **Regressed Tasks:** `{', '.join(c['regressed_tasks']) or 'none'}`",
             ]
         )
 
-    if report.get("heldout_verification"):
-        hv = report["heldout_verification"]
-        comp = hv["compiled_vs_initial"]
-        tok_s = f"{comp['token_delta_pct']:+.1f}%" if comp["token_delta_pct"] is not None else "n/a"
-        lines.extend(
-            [
-                "",
-                "## Sealed Held-Out Verification (Single Final Evaluation)",
-                f"- **Initial Mean:** `{hv['initial']['mean_score'] * 100:.1f}%` | **Compiled Mean:** `{hv['compiled']['mean_score'] * 100:.1f}%` (`{comp['accuracy_delta_pp']:+.1f}pp`, p=`{comp['accuracy']['p_value']:.4f}`)",
-                f"- **Tokens Delta:** `{tok_s}` | **Duration Delta:** `{comp['duration_delta_pct']:+.1f}%`",
-            ]
-        )
-    lines.append("")
+    lines.extend(["", "</details>", ""])
     return "\n".join(lines)
 
 
 def format_compile_terminal(report: dict[str, Any]) -> str:
-    """Render concise terminal summary for `agentmd compile`."""
-    base = (
-        f"agentmd compile | {report['target_file']} | rounds={report['rounds_accepted']}/{report['rounds_proposed']} accepted | "
-        f"chars {report['initial_chars']} -> {report['final_chars']}"
-    )
+    """Render scannable terminal summary with Before -> After Unicode bars for `agentmd compile`."""
+    init_c = int(report["initial_chars"])
+    final_c = int(report["final_chars"])
+    max_chars_bar = max(init_c, final_c, 1)
+    size_delta_pct = _pct_delta(float(final_c), float(init_c))
+    headline = _compile_headline_callout(report)
+
+    lines = [
+        f"agentmd compile | {report['target_file']} | driver={report['driver']} | rounds {report['rounds_accepted']}/{report['rounds_proposed']} promoted",
+        f"Result: {headline}",
+        "",
+        f"  Size      Initial   {render_unicode_bar(init_c, max_chars_bar)}  {init_c:>6,} chars",
+        f"            Compiled  {render_unicode_bar(final_c, max_chars_bar)}  {final_c:>6,} chars  ({size_delta_pct:+.1f}%)",
+    ]
+
     if report.get("heldout_verification"):
         hv = report["heldout_verification"]
         c = hv["compiled_vs_initial"]
-        tok_s = f"{c['token_delta_pct']:+.1f}%" if c["token_delta_pct"] is not None else "n/a"
-        base += (
-            f"\n  sealed heldout ({report['n_heldout_tasks']} tasks): "
-            f"acc {hv['initial']['mean_score'] * 100:.1f}% -> {hv['compiled']['mean_score'] * 100:.1f}% ({c['accuracy_delta_pp']:+.1f}pp) | "
-            f"tokens {tok_s} | dur {c['duration_delta_pct']:+.1f}%"
+        ho_init = hv["initial"]
+        ho_comp = hv["compiled"]
+        init_dur = float(ho_init["ci"]["duration_seconds"]["mean"])
+        comp_dur = float(ho_comp["ci"]["duration_seconds"]["mean"])
+        max_dur = max(init_dur, comp_dur)
+        if c.get("tokens_available") and ho_init["ci"].get("total_tokens") and ho_comp["ci"].get("total_tokens"):
+            init_tok = float(ho_init["ci"]["total_tokens"]["mean"])
+            comp_tok = float(ho_comp["ci"]["total_tokens"]["mean"])
+            max_tok = max(init_tok, comp_tok)
+            lines.append(
+                f"  Held-out  Tokens    {render_unicode_bar(comp_tok, max_tok)}  "
+                f"{_fmt_tokens_short(comp_tok)} vs {_fmt_tokens_short(init_tok)} ({c['token_delta_pct']:+.1f}%)"
+            )
+        else:
+            lines.append("  Held-out  Tokens    n/a (tokens unavailable)")
+        lines.append(
+            f"            Duration  {render_unicode_bar(comp_dur, max_dur)}  "
+            f"{_fmt_dur_short(comp_dur)} vs {_fmt_dur_short(init_dur)} ({c['duration_delta_pct']:+.1f}%)"
         )
-    return base
+        lines.append(
+            f"            Pass rate {ho_init['mean_score'] * 100:.1f}% -> {ho_comp['mean_score'] * 100:.1f}% "
+            f"({c['accuracy_delta_pp']:+.1f}pp, {report['n_heldout_tasks']} tasks)"
+        )
+    return "\n".join(lines)
 
 
 def run_compile(
@@ -1816,7 +2660,7 @@ def run_compile(
         encoding="utf-8",
     )
     (out_path / "compile_report.md").write_text(
-        render_compile_markdown(report),
+        render_compile_markdown(report, diff_text=diff_text),
         encoding="utf-8",
     )
     return report

@@ -31,12 +31,12 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 PYTHONPATH=src python3 -m rsilab.agentmd_cli audit \
   --tasks examples/quickstart/tasks.json \
   --driver mock --compare-turn-budget \
-  --out /tmp/agentmd-quickstart-check/audit
+  --out .agentmd/quickstart-check/audit
 
 PYTHONPATH=src python3 -m rsilab.agentmd_cli prune \
   --tasks examples/quickstart/tasks.json \
   --driver mock \
-  --out /tmp/agentmd-quickstart-check/prune
+  --out .agentmd/quickstart-check/prune
 ```
 
 ## Pull Request & Security Hygiene Checklist

@@ -182,7 +182,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         turn_budget_pack=args.turn_budget_pack,
     )
     print(format_audit_terminal(report))
-    print(f"Artifacts written to: {out_dir}")
+    print(f"Report: {out_dir / 'audit_report.md'}  (JSON: {out_dir / 'audit_report.json'})")
     return 0
 
 
@@ -228,8 +228,9 @@ def _cmd_prune(args: argparse.Namespace) -> int:
         timeout_override=args.timeout,
     )
     print(format_prune_terminal(report))
-    print(f"Pruned Markdown: {report['out_md_path']}")
-    print(f"Artifacts written to: {out_dir}")
+    print(
+        f"Pruned: {report['out_md_path']}  |  Diff: {out_dir / 'pruned.diff'}  |  Report: {out_dir / 'prune_report.md'}"
+    )
     return 0
 
 
@@ -261,8 +262,9 @@ def _cmd_compile(args: argparse.Namespace) -> int:
         max_restore=args.max_restore,
     )
     print(format_compile_terminal(report))
-    print(f"Compiled Markdown: {report['compiled_md_path']}")
-    print(f"Artifacts written to: {out_dir}")
+    print(
+        f"Compiled: {report['compiled_md_path']}  |  Diff: {report['compiled_diff_path']}  |  Report: {out_dir / 'compile_report.md'}"
+    )
     return 0
 
 
