@@ -9,12 +9,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from rsilab.ablation import parse_variants_arg, run_ablation
+from rsilab.cli_drivers import DRIVER_NAMES, get_driver
 from rsilab.drivers import (
     DEFAULT_EXEC_MODEL,
     DEFAULT_META_MODEL,
-    AgyDriver,
     Driver,
-    MockDriver,
 )
 from rsilab.evolver import evaluate_split, run_evolution, validate_parallel
 from rsilab.harness import load_harness
@@ -23,12 +22,64 @@ from rsilab.report import format_comparison_table, overall_mean
 from rsilab.tasks import find_repo_root, load_tasks, verify_all_tasks
 
 
-def _make_driver(driver_name: str) -> Driver:
-    if driver_name == "agy":
-        return AgyDriver()
-    if driver_name == "mock":
-        return MockDriver()
-    raise ValueError(f"Unsupported driver: {driver_name}")
+def _make_driver(
+    driver_name: str,
+    *,
+    driver_cmd: str | None = None,
+    safe_mode: bool = True,
+    effort: str | None = None,
+) -> Driver:
+    return get_driver(
+        driver_name,
+        driver_cmd=driver_cmd,
+        safe_mode=safe_mode,
+        effort=effort,
+    )
+
+
+def _resolve_exec_model(driver_name: str, exec_model: str | None) -> str:
+    if exec_model is not None:
+        cleaned = exec_model.strip()
+        if cleaned and cleaned.lower() != "default":
+            return cleaned
+    if driver_name in {"agy", "mock"}:
+        return DEFAULT_EXEC_MODEL
+    return ""
+
+
+def _resolve_meta_model(driver_name: str, meta_model: str | None) -> str:
+    if meta_model is not None:
+        cleaned = meta_model.strip()
+        if cleaned and cleaned.lower() != "default":
+            return cleaned
+    if driver_name in {"agy", "mock"}:
+        return DEFAULT_META_MODEL
+    return ""
+
+
+def _add_driver_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--driver",
+        choices=DRIVER_NAMES,
+        default="mock",
+        help=f"Execution driver (choices: {', '.join(DRIVER_NAMES)}; default: mock).",
+    )
+    parser.add_argument(
+        "--driver-cmd",
+        default=None,
+        help="Command template for --driver custom (split via shlex.split, shell=False).",
+    )
+    parser.add_argument(
+        "--effort",
+        default=None,
+        help="Optional reasoning effort passed to supporting drivers (claude, codex).",
+    )
+    parser.add_argument(
+        "--safe-mode",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Run Claude driver with --safe-mode (default: enabled).",
+    )
 
 
 def _parse_parallel(raw: str) -> int:
@@ -76,13 +127,19 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     repo_root = find_repo_root()
     harness = load_harness(_resolve_path(args.harness))
     tasks = load_tasks(repo_root, split=args.split, task_id=args.task, suite=args.suite)
-    driver = _make_driver(args.driver)
+    driver = _make_driver(
+        args.driver,
+        driver_cmd=getattr(args, "driver_cmd", None),
+        safe_mode=getattr(args, "safe_mode", True),
+        effort=getattr(args, "effort", None),
+    )
+    exec_model = _resolve_exec_model(args.driver, args.exec_model)
 
     results = evaluate_split(
         tasks=tasks,
         harness=harness,
         driver=driver,
-        exec_model=args.exec_model,
+        exec_model=exec_model,
         repeats=args.repeats,
         task_timeout_sec=args.task_timeout,
         repo_root=repo_root,
@@ -96,7 +153,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         "suite": args.suite,
         "split": args.split,
         "driver": driver.name,
-        "exec_model": args.exec_model,
+        "exec_model": exec_model,
         "repeats": args.repeats,
         "parallel": args.parallel,
         "mean_score": mean,
@@ -132,7 +189,14 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
 def _cmd_evolve(args: argparse.Namespace) -> int:
     repo_root = find_repo_root()
-    driver = _make_driver(args.driver)
+    driver = _make_driver(
+        args.driver,
+        driver_cmd=getattr(args, "driver_cmd", None),
+        safe_mode=getattr(args, "safe_mode", True),
+        effort=getattr(args, "effort", None),
+    )
+    exec_model = _resolve_exec_model(args.driver, args.exec_model)
+    meta_model = _resolve_meta_model(args.driver, args.meta_model)
     if args.out:
         out_dir = Path(args.out)
     else:
@@ -143,8 +207,8 @@ def _cmd_evolve(args: argparse.Namespace) -> int:
         repo_root=repo_root,
         driver=driver,
         out_dir=out_dir,
-        exec_model=args.exec_model,
-        meta_model=args.meta_model,
+        exec_model=exec_model,
+        meta_model=meta_model,
         max_rounds=args.rounds,
         repeats=args.repeats,
         task_timeout_sec=args.task_timeout,
@@ -173,7 +237,13 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 
 def _cmd_ablate(args: argparse.Namespace) -> int:
     repo_root = find_repo_root()
-    driver = _make_driver(args.driver)
+    driver = _make_driver(
+        args.driver,
+        driver_cmd=getattr(args, "driver_cmd", None),
+        safe_mode=getattr(args, "safe_mode", True),
+        effort=getattr(args, "effort", None),
+    )
+    exec_model = _resolve_exec_model(args.driver, args.exec_model)
     out_dir = _resolve_path(args.out)
 
     summary = run_ablation(
@@ -185,7 +255,7 @@ def _cmd_ablate(args: argparse.Namespace) -> int:
         driver=driver,
         suite=args.suite,
         split=args.split,
-        exec_model=args.exec_model,
+        exec_model=exec_model,
         repeats=args.repeats,
         parallel=args.parallel,
         task_timeout_sec=args.task_timeout,
@@ -250,17 +320,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="train",
         help="Task split to evaluate.",
     )
-    p_eval.add_argument(
-        "--driver",
-        choices=("agy", "mock"),
-        default="mock",
-        help="Execution driver.",
-    )
+    _add_driver_args(p_eval)
     p_eval.add_argument("--task", default=None, help="Optional single task_id filter.")
     p_eval.add_argument(
         "--exec-model",
-        default=DEFAULT_EXEC_MODEL,
-        help=f"Executor model (default: {DEFAULT_EXEC_MODEL}).",
+        default=None,
+        help=f"Executor model (default: {DEFAULT_EXEC_MODEL} for agy/mock; driver default otherwise).",
     )
     p_eval.add_argument("--repeats", type=int, default=1, help="Repeats per task.")
     p_eval.add_argument(
@@ -297,21 +362,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=0.15,
         help="Minimum token/duration reduction ratio for Pareto efficiency dominance (default: 0.15).",
     )
-    p_evolve.add_argument(
-        "--driver",
-        choices=("agy", "mock"),
-        default="mock",
-        help="Execution driver.",
-    )
+    _add_driver_args(p_evolve)
     p_evolve.add_argument(
         "--exec-model",
-        default=DEFAULT_EXEC_MODEL,
-        help=f"Executor model (default: {DEFAULT_EXEC_MODEL}).",
+        default=None,
+        help=f"Executor model (default: {DEFAULT_EXEC_MODEL} for agy/mock; driver default otherwise).",
     )
     p_evolve.add_argument(
         "--meta-model",
-        default=DEFAULT_META_MODEL,
-        help=f"Meta-evolver model (default: {DEFAULT_META_MODEL}).",
+        default=None,
+        help=f"Meta-evolver model (default: {DEFAULT_META_MODEL} for agy/mock; driver default otherwise).",
     )
     p_evolve.add_argument("--rounds", type=int, default=3, help="Maximum RSI rounds.")
     p_evolve.add_argument("--repeats", type=int, default=1, help="Repeats per task.")
@@ -371,16 +431,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="heldout",
         help="Task split to evaluate (default: heldout).",
     )
-    p_ablate.add_argument(
-        "--driver",
-        choices=("agy", "mock"),
-        default="mock",
-        help="Execution driver.",
-    )
+    _add_driver_args(p_ablate)
     p_ablate.add_argument(
         "--exec-model",
-        default=DEFAULT_EXEC_MODEL,
-        help=f"Executor model (default: {DEFAULT_EXEC_MODEL}).",
+        default=None,
+        help=f"Executor model (default: {DEFAULT_EXEC_MODEL} for agy/mock; driver default otherwise).",
     )
     p_ablate.add_argument("--repeats", type=int, default=3, help="Repeats per task (default: 3).")
     p_ablate.add_argument(

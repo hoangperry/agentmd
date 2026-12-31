@@ -39,6 +39,7 @@ class DriverOutput:
     cost_usd: float | None = None
     tokens_available: bool = True
     denied_actions: list[Any] = field(default_factory=list)
+    model: str = ""
 
 
 # Backward-compatible aliases for multi-CLI consumers.

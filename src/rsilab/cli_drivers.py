@@ -178,7 +178,7 @@ class ClaudeDriver:
         use_safe = self.safe_mode if safe_mode is None else safe_mode
         if use_safe:
             cmd.append("--safe-mode")
-        if model:
+        if model and model.strip().lower() != "default":
             cmd.extend(["--model", model])
         use_effort = self.effort if effort is None else effort
         if use_effort:
@@ -457,7 +457,7 @@ class CodexDriver:
             "-C",
             str(workdir),
         ]
-        if model:
+        if model and model.strip().lower() != "default":
             cmd.extend(["--model", model])
         use_effort = self.effort if effort is None else effort
         if use_effort:
@@ -481,7 +481,10 @@ class CodexDriver:
         usage_seen = False
         turns_completed = 0
         turns_started = 0
+        tool_call_items = 0
+        fallback_action_items = 0
         json_events = 0
+        detected_model = ""
         assistant_messages: list[str] = []
         fatal_errors: list[str] = []
 
@@ -496,6 +499,20 @@ class CodexDriver:
             if not isinstance(event, dict):
                 continue
             json_events += 1
+            if not detected_model:
+                for container in (
+                    event,
+                    event.get("session"),
+                    event.get("thread"),
+                    event.get("turn"),
+                    event.get("item"),
+                    event.get("usage"),
+                ):
+                    if isinstance(container, dict):
+                        mval = container.get("model") or container.get("model_name")
+                        if isinstance(mval, str) and mval.strip():
+                            detected_model = mval.strip()
+                            break
             ev_type = str(event.get("type") or "")
 
             if ev_type == "turn.started":
@@ -523,6 +540,10 @@ class CodexDriver:
                 item = event.get("item")
                 if isinstance(item, dict):
                     item_type = str(item.get("type") or "")
+                    if item_type == "tool_call":
+                        tool_call_items += 1
+                    elif item_type in {"command_execution", "file_change", "mcp_tool_call", "web_search"}:
+                        fallback_action_items += 1
                     if item_type in {"agent_message", "assistant_message", "message"}:
                         text_val = item.get("text") or item.get("content") or ""
                         if isinstance(text_val, str) and text_val.strip():
@@ -547,7 +568,9 @@ class CodexDriver:
             if explicit_total_tokens > 0
             else (input_tokens + output_tokens + thinking_tokens)
         )
-        num_turns = turns_completed or turns_started or (1 if assistant_messages else 0)
+        base_turns = turns_completed or turns_started or (1 if assistant_messages else 0)
+        action_steps = tool_call_items if tool_call_items > 0 else fallback_action_items
+        num_turns = max(base_turns, action_steps + 1) if action_steps > 0 else base_turns
         response = assistant_messages[-1] if assistant_messages else ""
 
         error_parts = list(fatal_errors)
@@ -585,6 +608,7 @@ class CodexDriver:
             raw_stdout=stdout,
             raw_stderr=stderr,
             tokens_available=usage_seen,
+            model=detected_model,
         )
 
     def _invoke(
@@ -688,7 +712,7 @@ class OpenCodeDriver:
         ]
         if mode != "plan":
             cmd.append("--auto")
-        if model:
+        if model and model.strip().lower() != "default":
             cmd.extend(["--model", model])
         cmd.append(prompt)
         return cmd
@@ -926,7 +950,7 @@ class GeminiDriver:
             "--output-format",
             "json",
         ]
-        if model:
+        if model and model.strip().lower() != "default":
             cmd.extend(["--model", model])
         if mode != "plan":
             cmd.append("--yolo")

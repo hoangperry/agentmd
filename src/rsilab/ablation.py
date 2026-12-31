@@ -357,7 +357,7 @@ def run_ablation(
     driver: Driver,
     suite: str = "standard",
     split: str = "heldout",
-    exec_model: str = DEFAULT_EXEC_MODEL,
+    exec_model: str | None = None,
     repeats: int = 3,
     parallel: int = 1,
     task_timeout_sec: int = 180,
@@ -366,6 +366,10 @@ def run_ablation(
     """Run 3-way causal ablation across selected harnesses and emit JSON, Markdown, and CSV artifacts."""
     workers = validate_parallel(parallel)
     selected = parse_variants_arg(variants)
+    if exec_model is None or exec_model.strip().lower() in {"", "default"}:
+        resolved_exec_model = DEFAULT_EXEC_MODEL if driver.name in {"agy", "mock"} else ""
+    else:
+        resolved_exec_model = exec_model.strip()
     out_path = out_dir.resolve()
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -401,7 +405,7 @@ def run_ablation(
             tasks=tasks,
             harness=snap,
             driver=driver,
-            exec_model=exec_model,
+            exec_model=resolved_exec_model,
             repeats=repeats,
             task_timeout_sec=task_timeout_sec,
             repo_root=repo_root,
@@ -462,7 +466,7 @@ def run_ablation(
         "ablation_id": out_path.name,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "driver": driver.name,
-        "exec_model": exec_model,
+        "exec_model": resolved_exec_model,
         "suite": suite,
         "split": split,
         "repeats": repeats,
