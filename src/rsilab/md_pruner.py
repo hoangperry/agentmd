@@ -27,8 +27,12 @@ from rsilab.repo_tasks import (
     DEFAULT_SEED_MARKDOWN,
     RepoManifest,
     RepoTask,
+    _assert_no_symlink_ancestors,
+    _assert_within_root,
+    _validate_symlink_within_root,
     build_repo_harness_snapshot,
     evaluate_repo_tasks,
+    validate_relative_path,
 )
 from rsilab.stats import (
     bootstrap_ci,
@@ -968,6 +972,22 @@ def format_audit_terminal(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _validate_target_file_path(repo_path: Path, target_file: str) -> Path:
+    """Validate manifest target_file against symlink ancestors, cycles, and repo_root escapes."""
+    target_rel = validate_relative_path(target_file, label="target_file")
+    target_path = _assert_no_symlink_ancestors(
+        repo_path,
+        target_rel,
+        label="target_file",
+        include_leaf=False,
+    )
+    if target_path.is_symlink():
+        _validate_symlink_within_root(repo_path, target_path, label="target_file")
+    if target_path.exists() or target_path.is_symlink():
+        _assert_within_root(repo_path, target_path, label="target_file")
+    return target_path
+
+
 def run_audit(
     *,
     manifest: RepoManifest,
@@ -991,7 +1011,7 @@ def run_audit(
 
     target_file_exists = True
     if current_markdown is None:
-        target_path = manifest.repo_path / Path(*PurePosixPath(manifest.target_file).parts)
+        target_path = _validate_target_file_path(manifest.repo_path, manifest.target_file)
         if target_path.is_file():
             current_markdown = target_path.read_text(encoding="utf-8")
         else:
@@ -1506,7 +1526,7 @@ def run_prune(
     resolved_source_path = (
         source_file_path.resolve()
         if source_file_path is not None
-        else (manifest.repo_path / Path(*PurePosixPath(manifest.target_file).parts)).resolve()
+        else _validate_target_file_path(manifest.repo_path, manifest.target_file).resolve()
     )
     if source_markdown is None:
         if not resolved_source_path.is_file():
@@ -2387,7 +2407,7 @@ def run_compile(
     rounds_dir.mkdir(parents=True, exist_ok=True)
 
     if initial_markdown is None:
-        target_path = manifest.repo_path / Path(*PurePosixPath(manifest.target_file).parts)
+        target_path = _validate_target_file_path(manifest.repo_path, manifest.target_file)
         initial_markdown = (
             target_path.read_text(encoding="utf-8")
             if target_path.is_file()

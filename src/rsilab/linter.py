@@ -177,9 +177,11 @@ _SEMVER_RE = re.compile(r"^v?\d+(?:\.\d+)+(?:[+-].*)?$", re.IGNORECASE)
 
 # AMD005: Broken package.json script / Makefile target references
 _NPM_SCRIPT_RE = re.compile(r"\bnpm\s+run\s+([A-Za-z0-9:._-]+)")
+_PNPM_RUN_SCRIPT_RE = re.compile(r"\bpnpm\s+run\s+([A-Za-z0-9:._-]+)")
+_YARN_RUN_SCRIPT_RE = re.compile(r"\byarn\s+run\s+([A-Za-z0-9:._-]+)")
 _BUN_SCRIPT_RE = re.compile(r"\bbun\s+run\s+([A-Za-z0-9:._-]+)")
-_PNPM_SCRIPT_RE = re.compile(r"\bpnpm\s+(?:run\s+)?([A-Za-z0-9:._-]+)")
-_YARN_SCRIPT_RE = re.compile(r"\byarn\s+(?:run\s+)?([A-Za-z0-9:._-]+)")
+_PNPM_BARE_SCRIPT_RE = re.compile(r"\bpnpm\s+([A-Za-z0-9:._-]+)")
+_YARN_BARE_SCRIPT_RE = re.compile(r"\byarn\s+([A-Za-z0-9:._-]+)")
 _MAKE_TARGET_RE = re.compile(r"\bmake\s+(?:-[A-Za-z0-9]+\s+)*([A-Za-z0-9_./-]+)")
 _MAKEFILE_DEF_RE = re.compile(r"^([A-Za-z0-9_./-]+(?:\s+[A-Za-z0-9_./-]+)*)\s*:(?!=)")
 
@@ -415,6 +417,21 @@ def discover_instruction_files(
                 found.append(validated)
         return found
 
+    # Validate well-known instruction directories explicitly before os.walk so
+    # broken or cyclic directory symlinks (which os.walk places in filenames)
+    # fail cleanly with ValueError.
+    for special_rel in (".cursor", ".cursor/rules", ".github"):
+        special_path = repo_root / Path(*PurePosixPath(special_rel).parts)
+        if special_path.is_symlink():
+            _validate_symlink_within_root(
+                repo_root,
+                special_path,
+                label=f"instruction directory {special_rel!r}",
+            )
+            raise ValueError(
+                f"Symlink component disallowed in instruction directory: {special_rel!r}"
+            )
+
     discovered: list[Path] = []
     seen_resolved: set[Path] = set()
 
@@ -445,6 +462,19 @@ def discover_instruction_files(
 
         for fname in sorted(filenames):
             rel_posix = (rel_dir / fname).as_posix() if rel_parts else fname
+            fpath = cur_dir / fname
+            if fpath.is_symlink() and (
+                fname in {".cursor", ".github"}
+                or (fname == "rules" and rel_parts and rel_parts[-1] == ".cursor")
+            ):
+                _validate_symlink_within_root(
+                    repo_root,
+                    fpath,
+                    label=f"instruction directory {rel_posix!r}",
+                )
+                raise ValueError(
+                    f"Symlink component disallowed in instruction directory: {rel_posix!r}"
+                )
             is_match = False
             if fname in _INSTRUCTION_BASENAMES:
                 is_match = True
@@ -463,7 +493,6 @@ def discover_instruction_files(
                 label=f"instruction file {rel_posix!r}",
                 include_leaf=False,
             )
-            fpath = cur_dir / fname
             if fpath.is_symlink():
                 _validate_symlink_within_root(
                     repo_root,
@@ -812,6 +841,32 @@ def _check_amd004_stale_paths(
     return findings
 
 
+def _validate_auxiliary_file(repo_root: Path, cand: Path, label: str) -> bool:
+    """Validate an auxiliary repo metadata file (package.json / Makefile) before reading.
+
+    Rejects symlinked ancestors, cyclic symlinks, and escaping symlinks with ValueError.
+    Returns True only when cand exists and resolves to a regular file strictly inside repo_root.
+    """
+    if not (cand.is_symlink() or cand.exists()):
+        return False
+    root_resolved = repo_root.resolve()
+    try:
+        rel_lex = cand.relative_to(root_resolved)
+    except ValueError:
+        try:
+            rel_lex = cand.relative_to(repo_root)
+        except ValueError as exc:
+            raise ValueError(
+                f"Path escape violation for {label}: resolves outside root boundary"
+            ) from exc
+    rel_pure = validate_relative_path(rel_lex.as_posix(), label=label)
+    _assert_no_symlink_ancestors(root_resolved, rel_pure, label=label, include_leaf=False)
+    if cand.is_symlink():
+        _validate_symlink_within_root(root_resolved, cand, label=label)
+    resolved = _assert_within_root(root_resolved, cand, label=label)
+    return resolved.is_file()
+
+
 def _load_package_scripts(repo_root: Path, file_parent: Path) -> set[str] | None:
     scripts: set[str] = set()
     found_any = False
@@ -819,7 +874,7 @@ def _load_package_scripts(repo_root: Path, file_parent: Path) -> set[str] | None
     if file_parent != repo_root:
         candidates.append(file_parent / "package.json")
     for pkg_path in candidates:
-        if pkg_path.is_file():
+        if _validate_auxiliary_file(repo_root, pkg_path, label="package.json"):
             try:
                 data = json.loads(pkg_path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, OSError):
@@ -839,7 +894,7 @@ def _load_makefile_targets(repo_root: Path, file_parent: Path) -> set[str] | Non
     if file_parent != repo_root:
         candidates.append(file_parent / "Makefile")
     for mk_path in candidates:
-        if mk_path.is_file():
+        if _validate_auxiliary_file(repo_root, mk_path, label="Makefile"):
             try:
                 content = mk_path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
@@ -871,24 +926,70 @@ def _check_amd005_broken_commands(
     findings: list[LintFinding] = []
     seen: set[tuple[int, str, str]] = set()
 
+    def _record_missing_script(line_no: int, tool: str, script: str) -> None:
+        assert pkg_scripts is not None
+        script = script.strip().rstrip(".,;:")
+        if not script or script.startswith("-") or script in pkg_scripts:
+            return
+        key = (line_no, "package.json", script)
+        if key in seen:
+            return
+        seen.add(key)
+        avail = ", ".join(sorted(pkg_scripts)[:6]) or "(none)"
+        findings.append(
+            LintFinding(
+                rule_id="AMD005",
+                rule_name="broken-command-ref",
+                severity="warning",
+                file=rel_path,
+                line=line_no,
+                message=f"Command `{tool} {script}` references script '{script}' missing from package.json.",
+                suggestion=f"Use an existing package.json script ({avail}) or add '{script}' to package.json.",
+                details={"source": "package.json", "command": f"{tool} {script}", "script": script},
+            )
+        )
+
     for idx, raw_line in enumerate(masked_lines, start=1):
+        inline_spans = [m.group(1) for m in _INLINE_CODE_RE.finditer(raw_line)]
+
         if pkg_scripts is not None:
-            for tool, regex, builtins in (
-                ("npm run", _NPM_SCRIPT_RE, frozenset()),
-                ("bun run", _BUN_SCRIPT_RE, frozenset()),
-                ("pnpm", _PNPM_SCRIPT_RE, _PNPM_BUILTINS),
-                ("yarn", _YARN_SCRIPT_RE, _YARN_BUILTINS),
+            # Explicit `<pm> run <script>` matches both prose and inline code spans.
+            for tool, regex in (
+                ("npm run", _NPM_SCRIPT_RE),
+                ("pnpm run", _PNPM_RUN_SCRIPT_RE),
+                ("yarn run", _YARN_RUN_SCRIPT_RE),
+                ("bun run", _BUN_SCRIPT_RE),
             ):
                 for m in regex.finditer(raw_line):
-                    script = m.group(1).strip()
-                    if not script or script.startswith("-") or script in builtins:
+                    _record_missing_script(idx, tool, m.group(1).strip())
+
+            # Bare `pnpm <script>` and `yarn <script>` match only inside inline backtick code spans
+            # to prevent prose false positives like "Always use pnpm for packages".
+            for span in inline_spans:
+                for tool, regex, builtins in (
+                    ("pnpm", _PNPM_BARE_SCRIPT_RE, _PNPM_BUILTINS),
+                    ("yarn", _YARN_BARE_SCRIPT_RE, _YARN_BUILTINS),
+                ):
+                    for m in regex.finditer(span):
+                        script = m.group(1).strip()
+                        if script in builtins:
+                            continue
+                        _record_missing_script(idx, tool, script)
+
+        if mk_targets is not None:
+            # Restrict `make <target>` to inline backtick code spans so prose like "make sure tests pass"
+            # never triggers false-positive AMD005 findings.
+            for span in inline_spans:
+                for m in _MAKE_TARGET_RE.finditer(span):
+                    target = m.group(1).strip().rstrip(".,;:")
+                    if not target or target.startswith("-") or "=" in target:
                         continue
-                    if script not in pkg_scripts:
-                        key = (idx, "package.json", script)
+                    if target not in mk_targets:
+                        key = (idx, "Makefile", target)
                         if key in seen:
                             continue
                         seen.add(key)
-                        avail = ", ".join(sorted(pkg_scripts)[:6]) or "(none)"
+                        avail = ", ".join(sorted(mk_targets)[:6]) or "(none)"
                         findings.append(
                             LintFinding(
                                 rule_id="AMD005",
@@ -896,35 +997,11 @@ def _check_amd005_broken_commands(
                                 severity="warning",
                                 file=rel_path,
                                 line=idx,
-                                message=f"Command `{tool} {script}` references script '{script}' missing from package.json.",
-                                suggestion=f"Use an existing package.json script ({avail}) or add '{script}' to package.json.",
-                                details={"source": "package.json", "command": f"{tool} {script}", "script": script},
+                                message=f"Command `make {target}` references target '{target}' missing from Makefile.",
+                                suggestion=f"Use an existing Makefile target ({avail}) or add target '{target}'.",
+                                details={"source": "Makefile", "command": f"make {target}", "target": target},
                             )
                         )
-
-        if mk_targets is not None:
-            for m in _MAKE_TARGET_RE.finditer(raw_line):
-                target = m.group(1).strip()
-                if not target or target.startswith("-") or "=" in target:
-                    continue
-                if target not in mk_targets:
-                    key = (idx, "Makefile", target)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    avail = ", ".join(sorted(mk_targets)[:6]) or "(none)"
-                    findings.append(
-                        LintFinding(
-                            rule_id="AMD005",
-                            rule_name="broken-command-ref",
-                            severity="warning",
-                            file=rel_path,
-                            line=idx,
-                            message=f"Command `make {target}` references target '{target}' missing from Makefile.",
-                            suggestion=f"Use an existing Makefile target ({avail}) or add target '{target}'.",
-                            details={"source": "Makefile", "command": f"make {target}", "target": target},
-                        )
-                    )
 
     return findings
 

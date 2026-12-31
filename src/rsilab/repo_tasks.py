@@ -55,6 +55,13 @@ _DISALLOWED_ENV_KEYS: frozenset[str] = frozenset(
         "ZDOTDIR",
         "PROMPT_COMMAND",
         "IFS",
+        "PYTHONSTARTUP",
+        "PYTHONHOME",
+        "NODE_OPTIONS",
+        "PERL5OPT",
+        "RUBYOPT",
+        "GIT_SSH_COMMAND",
+        "GIT_EXEC_PATH",
     }
 )
 _ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

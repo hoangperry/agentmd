@@ -29,6 +29,7 @@ from rsilab.linter import (
 from rsilab.repo_tasks import (
     RepoTask,
     RepoTaskSpec,
+    _validate_env_dict,
     load_repo_manifest,
     verify_repo_manifest,
 )
@@ -40,7 +41,7 @@ from rsilab.task_miner import (
     mine_repo_tasks,
 )
 from rsilab.cli_drivers import get_driver
-from rsilab.md_pruner import run_audit
+from rsilab.md_pruner import run_audit, run_compile, run_prune
 
 
 def _run_git(repo: Path, *args: str) -> str:
@@ -169,6 +170,68 @@ class TestLinterDiscoveryAndSecurity(unittest.TestCase):
                 discover_instruction_files(repo)
             with self.assertRaises(ValueError):
                 lint_repository(repo, files=[".cursor/rules/evil.mdc"])
+
+    def test_lint_rejects_escaping_package_json_and_makefile_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as td_outer, tempfile.TemporaryDirectory() as td_repo:
+            outer = Path(td_outer)
+            ext_pkg = outer / "secret_pkg.json"
+            ext_pkg.write_text(
+                json.dumps({"scripts": {"outside_secret_script": "echo secret"}}),
+                encoding="utf-8",
+            )
+            ext_mk = outer / "secret_Makefile"
+            ext_mk.write_text("outside_secret_target:\n\techo secret\n", encoding="utf-8")
+
+            # Root escaping package.json
+            repo1 = Path(td_repo) / "r1"
+            repo1.mkdir()
+            (repo1 / "AGENTS.md").write_text("# Guide\nRun `npm run missing`.\n", encoding="utf-8")
+            os.symlink(ext_pkg, repo1 / "package.json")
+            with self.assertRaises(ValueError):
+                lint_repository(repo1)
+
+            # Root escaping Makefile
+            repo2 = Path(td_repo) / "r2"
+            repo2.mkdir()
+            (repo2 / "AGENTS.md").write_text("# Guide\nRun `make missing`.\n", encoding="utf-8")
+            os.symlink(ext_mk, repo2 / "Makefile")
+            with self.assertRaises(ValueError):
+                lint_repository(repo2)
+
+            # Subdir escaping Makefile
+            repo3 = Path(td_repo) / "r3"
+            (repo3 / "sub").mkdir(parents=True)
+            (repo3 / "sub" / "AGENTS.md").write_text("# Sub\nRun `make missing`.\n", encoding="utf-8")
+            os.symlink(ext_mk, repo3 / "sub" / "Makefile")
+            with self.assertRaises(ValueError):
+                lint_repository(repo3)
+
+    def test_lint_rejects_cyclic_package_json_makefile_and_cursor_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            # Cyclic package.json
+            r_pkg = Path(td) / "r_pkg"
+            r_pkg.mkdir()
+            (r_pkg / "AGENTS.md").write_text("# Guide\nRun `npm run test`.\n", encoding="utf-8")
+            os.symlink("package.json", r_pkg / "package.json")
+            with self.assertRaises(ValueError):
+                lint_repository(r_pkg)
+
+            # Cyclic Makefile
+            r_mk = Path(td) / "r_mk"
+            r_mk.mkdir()
+            (r_mk / "AGENTS.md").write_text("# Guide\nRun `make test`.\n", encoding="utf-8")
+            os.symlink("Makefile", r_mk / "Makefile")
+            with self.assertRaises(ValueError):
+                lint_repository(r_mk)
+
+            # Cyclic .cursor/rules -> rules
+            r_cur = Path(td) / "r_cur"
+            (r_cur / ".cursor").mkdir(parents=True)
+            os.symlink("rules", r_cur / ".cursor" / "rules")
+            with self.assertRaises(ValueError):
+                discover_instruction_files(r_cur)
+            with self.assertRaises(ValueError):
+                lint_repository(r_cur)
 
     def test_lint_empty_repo_graceful(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -513,6 +576,43 @@ class TestLinterRulesAndFences(unittest.TestCase):
             amd5 = [f for f in lint_repository(repo)["findings"] if f["rule_id"] == "AMD005"]
             self.assertEqual(amd5, [])
 
+    def test_amd005_prose_false_positive_immunity_and_explicit_hits(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / "package.json").write_text(
+                json.dumps({"scripts": {"test": "vitest", "build": "vite build"}}),
+                encoding="utf-8",
+            )
+            (repo / "Makefile").write_text("test:\n\techo ok\n", encoding="utf-8")
+            # Plain English prose using "pnpm for", "yarn with", "make sure" must NOT trigger AMD005
+            (repo / "AGENTS.md").write_text(
+                "# Workflow\n"
+                "Always use pnpm for packages and make sure tests pass before replying.\n"
+                "Prefer yarn workspaces when appropriate and make changes minimal.\n",
+                encoding="utf-8",
+            )
+            amd5_prose = [f for f in lint_repository(repo)["findings"] if f["rule_id"] == "AMD005"]
+            self.assertEqual(amd5_prose, [])
+
+            # Backticked `make missing-target` and explicit `npm run` / `pnpm run` / `yarn run` DO trigger AMD005
+            (repo / "AGENTS.md").write_text(
+                "# Commands\n"
+                "Run `make missing-target` before merging.\n"
+                "Or execute npm run missing-script directly.\n"
+                "Also check pnpm run missing-pnpm and yarn run missing-yarn.\n",
+                encoding="utf-8",
+            )
+            amd5_hits = [f for f in lint_repository(repo)["findings"] if f["rule_id"] == "AMD005"]
+            self.assertEqual(len(amd5_hits), 4)
+            targets = {
+                f["details"].get("target") or f["details"].get("script")
+                for f in amd5_hits
+            }
+            self.assertEqual(
+                targets,
+                {"missing-target", "missing-script", "missing-pnpm", "missing-yarn"},
+            )
+
     def test_amd006_ignores_short_repeated_headers(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
@@ -777,6 +877,79 @@ class TestRepoTasksEnvSupport(unittest.TestCase):
             )
             self.assertFalse(rep["target_file_exists"])
             self.assertIn("turn_budget", rep["variants"])
+
+    def test_env_denylist_blocks_runtime_and_git_overrides(self) -> None:
+        for blocked_key in (
+            "PYTHONSTARTUP",
+            "pythonstartup",
+            "PYTHONHOME",
+            "NODE_OPTIONS",
+            "PERL5OPT",
+            "RUBYOPT",
+            "GIT_SSH_COMMAND",
+            "GIT_EXEC_PATH",
+        ):
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for {blocked_key}"):
+                _validate_env_dict({blocked_key: "/tmp/hook"}, label="env")
+
+    def test_run_audit_prune_compile_reject_escaping_symlink_target_file(self) -> None:
+        with tempfile.TemporaryDirectory() as td_outer, tempfile.TemporaryDirectory() as td_repo:
+            secret = Path(td_outer) / "outside_secret.md"
+            secret.write_text("# Secret outside repo\n", encoding="utf-8")
+
+            repo = Path(td_repo) / "repo"
+            repo.mkdir()
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            os.symlink(secret, repo / "AGENTS.md")
+
+            manifest_path = repo / "tasks.json"
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "repo_path": ".",
+                        "base_ref": "HEAD",
+                        "target_file": "AGENTS.md",
+                        "tasks": [
+                            {
+                                "id": "t01",
+                                "title": "Smoke",
+                                "family": "bugfix",
+                                "split": "train",
+                                "prompt": "Check app.",
+                                "verify_cmd": ["python3", "-c", "print('ok')"],
+                                "timeout_seconds": 30,
+                            },
+                            {
+                                "id": "t02",
+                                "title": "Heldout",
+                                "family": "bugfix",
+                                "split": "heldout",
+                                "prompt": "Check app heldout.",
+                                "verify_cmd": ["python3", "-c", "print('ok')"],
+                                "timeout_seconds": 30,
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            manifest = load_repo_manifest(manifest_path)
+            driver = get_driver("mock")
+
+            with self.assertRaises(ValueError):
+                run_audit(manifest=manifest, driver=driver, model="", out_dir=Path(td_repo) / "audit")
+            with self.assertRaises(ValueError):
+                run_prune(manifest=manifest, driver=driver, model="", out_dir=Path(td_repo) / "prune")
+            with self.assertRaises(ValueError):
+                run_compile(
+                    manifest=manifest,
+                    driver=driver,
+                    exec_model="",
+                    meta_model="",
+                    out_dir=Path(td_repo) / "compile",
+                    rounds=1,
+                )
 
 
 class TestTaskMinerSyntheticRepos(unittest.TestCase):
