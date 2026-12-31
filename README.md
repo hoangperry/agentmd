@@ -167,15 +167,15 @@ Pruned: .agentmd/quickstart/prune/AGENTS.pruned.md  |  Diff: .agentmd/quickstart
 
 ---
 
-## 3 Findings That Changed How We Write Agent Prompts (`40.89M` Tokens)
+## 3 Findings That Changed How We Write Agent Prompts (`76.09M` Benchmark Tokens)
 
-`agentmd` distills a controlled empirical study across **40.89M clean tokens**, **5 live evolutions**, and **656 evaluation runs** spanning **5 models and 2 families** (`Gemini` 4-tier ladder + `Claude Sonnet 5.5`) on **44 frozen Python stdlib tasks**:
+`agentmd` distills a controlled empirical study across **76.09M benchmark tokens** (`76,086,453`), **5 live evolutions**, and **728 evaluation runs** spanning **6 models, 3 families (`Gemini`, `Claude`, `OpenAI Codex`), and 2 independent runtimes (`agy`, `codex`)** on **44 frozen Python stdlib tasks** (plus **4.12M real-repository validation tokens** on `tech-sentiment-radar`):
 
-1. **Turn-Budget beats checklists:** Isolating a concise 4–6 turn workflow protocol (`session_only`) cut tokens **`-31.6%` to `-50.5%`** across all 4 Gemini tiers (`p_Holm <= 0.0005`, lifting Gemini Carbon accuracy `+40.0pp`), eliminated Claude's checklist tax (`-19.3%` tokens, `-27.2%` duration vs textbook on `n=8`), and cut Claude `n=20` 95% token CI width by **`-53.0%`** (`-40.7%` duration CI width).
-2. **The Human Checklist Tax hits both families:** Comparing a curated 6-step engineering checklist against a 2-line seed exposed a **`+9.8%` to `+25.1%` Token Tax** across **5/5** Claude replications (`p <= 0.0156`, plus `+11.5%` to `+34.2%` duration) and a **`+1.9%` to `+34.4%` Latency Tax** across **4/4** Gemini `n=20` tiers.
-3. **More scaffolding adds hidden cost on 5/5 models:** Lean `session_only` (`2,715` chars) strictly beat the full multi-surface evolved harness `h_r2` (`4,586` chars + wrapper) on tokens across **all 4 Gemini tiers** (`+0.8k` to `+5.5k` extra tokens/task) **and Claude `n=8`** (`+5.0k` tokens/task; **`+13.1%` vs `seed`**, `p_Holm = 0.0234`).
+1. **Turn-Budget beats checklists across all 3 families & 2 runtimes:** Isolating a concise 4–6 turn workflow protocol (`session_only`) cut tokens **`-31.6%` to `-50.5%`** across all 4 Gemini tiers (`p_Holm <= 0.0005`, lifting Gemini Carbon accuracy `+40.0pp`), eliminated Claude's checklist tax (`-13.2%` tokens `p_Holm = 0.0003`, `-21.1%` duration `p_Holm = 0.0120` vs textbook at `n=20`; `-53.0%` token CI width), and transferred zero-shot to **OpenAI Codex CLI** (`100%` accuracy `8/8`, `0` timeouts, **`-57.0%`** gross tokens, **`-41.3%`** duration, compressing completed turns from `8.29 -> 4.62`, `r = 0.929` with tokens).
+2. **The Human Checklist Tax hits all 3 families:** Comparing a curated 6-step engineering checklist against a 2-line seed exposed a **`+9.8%` to `+25.1%` Token Tax** across **6/6** Claude replications (including `+12.2%` at `n=20`, `p_Holm = 0.0036`), a **`+1.9%` to `+34.4%` Latency Tax** across **4/4** Gemini `n=20` tiers driven by `+11.7%` to `+25.7%` higher KV-cache prefix re-reads, and a **Latency + Timeout Tax** on Codex (`-12.5pp` accuracy, `2/8` timeouts, `+14.6%` duration).
+3. **More scaffolding adds hidden cost on 6/6 models:** Lean `session_only` (`2,715` chars) strictly beat the full multi-surface evolved harness `h_r2` (`4,586` chars + wrapper) on tokens across **all 4 Gemini tiers** (`+0.8k` to `+5.5k` tok/task), **Claude Sonnet 5.5** (`+2.86k` / `+7.1%` at `n=20`, `p = 0.0003`; `+5.0k` at `n=8`), and **OpenAI Codex CLI** (`+165.2k` / `+26.8%` gross tokens at `100%` accuracy).
 
-**Read the visual brief:** [**`docs/RESEARCH_SUMMARY.md`**](docs/RESEARCH_SUMMARY.md) *(2-minute developer brief with all 4 vector SVG charts)* · **Full LaTeX manuscript:** [`paper/main.tex`](paper/main.tex) (`v1.1`) · [`paper/README.md`](paper/README.md).
+**Read the visual brief:** [**`docs/RESEARCH_SUMMARY.md`**](docs/RESEARCH_SUMMARY.md) *(2-minute developer brief with all 5 vector SVG charts)* · **Full LaTeX manuscript:** [`paper/main.tex`](paper/main.tex) (`v2.0`, 8 tables, 5 figures, Algorithm 1) · [`paper/README.md`](paper/README.md).
 
 ---
 
@@ -183,8 +183,8 @@ Pruned: .agentmd/quickstart/prune/AGENTS.pruned.md  |  Diff: .agentmd/quickstart
 
 | Driver | Invocation (`shell=False`) | Telemetry Parsed | Validation Status |
 | --- | --- | --- | --- |
-| `agy` | `agy -p --sandbox --output-format json` | Tokens, cache reads, thinking, turns, duration | **Live-tested** (`audit` + `prune` on `tech-sentiment-radar` & `40.89M`-token study) + unit-tested |
-| `codex` | `codex exec --json --ephemeral --sandbox ... --ignore-user-config --ignore-rules -` | Input/output/cached tokens, turns, duration | **Live-tested** (`audit` on `tech-sentiment-radar`) + unit-tested |
+| `agy` | `agy -p --sandbox --output-format json` | Tokens, cache reads, thinking, turns, duration | **Live-tested** (`audit` + `prune` on `tech-sentiment-radar` & `42.69M`-token `agy` study) + unit-tested |
+| `codex` | `codex exec --json --ephemeral --sandbox ... --ignore-user-config --ignore-rules -` | Input/output/cached tokens, agentic turns, duration | **Live-tested** (`audit` on `tech-sentiment-radar` & `33.40M`-token `n=8` transfer) + unit-tested |
 | `claude` | `claude -p --output-format json --no-session-persistence --disable-slash-commands --safe-mode` | Tokens, cache reads, thinking, turns, duration, USD cost | Unit-tested (command builder, JSON parser, `--safe-mode` default, denied-action retry) |
 | `opencode` | `opencode run --format json --archived` | Tokens, cache reads, reasoning, turns, USD cost | Unit-tested (command builder, stream/flat JSON parsers) |
 | `gemini` | `gemini -p --output-format json` | Prompt/candidate/thought/cached tokens, requests, latency | Unit-tested (command builder, JSON parser, missing-binary error path) |
@@ -207,7 +207,7 @@ Pruned: .agentmd/quickstart/prune/AGENTS.pruned.md  |  Diff: .agentmd/quickstart
 <details>
 <summary>Full Real-World Live Trial Tables (<code>tech-sentiment-radar</code>: <code>agy</code> Audit, <code>agy</code> Prune v2, <code>codex</code> Audit)</summary>
 
-> **Trial scope note:** Small-sample live validation (`n=4` tasks × 1 repeat on `agy` / `gemini-4-hydrogen-low`; `n=2` tasks × 1 repeat on `codex` default model; 16/16 audit attempts and 32/32 prune attempts exited cleanly with `0` timeouts or driver errors; source repo SHA-256 tree hash verified identical before and after). Tasks: `r01_scoring_cjk_snippet`, `r02_render_stars_script_escape`, `r03_hn_exact_match_query`, `r04_hf_papers_sort_and_url`. Paired permutation `p`-values at `n=2..4` are underpowered by design; treat these numbers as live harness smoke/directional evidence alongside the `40.89M`-token study above.
+> **Trial scope note:** Small-sample live validation (`n=4` tasks × 1 repeat on `agy` / `gemini-4-hydrogen-low`; `n=2` tasks × 1 repeat on `codex` default model; 16/16 audit attempts and 32/32 prune attempts exited cleanly with `0` timeouts or driver errors; source repo SHA-256 tree hash verified identical before and after). Tasks: `r01_scoring_cjk_snippet`, `r02_render_stars_script_escape`, `r03_hn_exact_match_query`, `r04_hf_papers_sort_and_url`. Paired permutation `p`-values at `n=2..4` are underpowered by design; treat these numbers as live harness smoke/directional evidence alongside the `76.09M`-token study above.
 
 ### 1. Live `agentmd audit` Results (`agy` & `codex`)
 

@@ -1100,6 +1100,20 @@ def build_digest(
             repeats=int(b2_summary.get("repeats", 1)),
             variant_meta=b2_vmeta,
         )
+        codex_n8["attempts_summary"] = [
+            {
+                "variant": vk,
+                "task_id": str(r.get("task_id", "")),
+                "status": str(r.get("status", "")),
+                "passed": bool(r.get("passed", False)),
+                "num_turns": int(r.get("num_turns", 0)),
+                "total_tokens": int(r.get("total_tokens", 0)),
+                "cache_read_tokens": int(r.get("cache_read_tokens", 0)),
+                "duration_seconds": round(float(r.get("duration_seconds", 0.0)), 3),
+            }
+            for vk in codex_n8["selected_variants"]
+            for r in b2_raw[vk]
+        ]
         ablations["l3-transfer-codex-n8"] = codex_n8
         mechanistic_suites["l3-transfer-codex-n8"] = compute_mechanistic_suite_entry(
             suite_id="l3-transfer-codex-n8",

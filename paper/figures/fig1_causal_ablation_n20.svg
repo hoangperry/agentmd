@@ -9,8 +9,8 @@
     .tick { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 9.5px; fill: #475569; }
     .row-label { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 10.5px; font-weight: 600; fill: #0F172A; }
     .val { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 9.5px; font-weight: 600; fill: #0F172A; }
-    .val-small { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 8.8px; font-weight: 600; fill: #0F172A; }
-    .val-muted { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 9px; fill: #475569; }
+    .val-small { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 8.6px; font-weight: 600; fill: #0F172A; }
+    .val-muted { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 8.8px; fill: #475569; }
     .legend { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 10px; fill: #0F172A; }
     .footnote { font-family: Helvetica Neue, Helvetica, Arial, sans-serif; font-size: 9.2px; fill: #475569; }
   </style>
