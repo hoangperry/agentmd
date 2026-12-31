@@ -56,6 +56,8 @@ class AttemptResult:
     error_excerpt: str
     status: str
     exit_code: int
+    tokens_available: bool = True
+    cost_usd: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

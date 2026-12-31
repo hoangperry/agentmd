@@ -4,13 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agy-rsi-lab"
-version = "0.3.0"
-description = "Bounded Self-Improving Harness evaluation lab running on Antigravity (agy) CLI with Python stdlib only."
+version = "0.4.0"
+description = "Neutral multi-CLI AGENTS.md/CLAUDE.md auditor, causal section pruner & compiler (agentmd) plus bounded RSI benchmark lab (rsilab), Python stdlib only."
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
+agentmd = "rsilab.agentmd_cli:main"
 rsilab = "rsilab.cli:main"
 
 [tool.setuptools]
@@ -18,3 +20,6 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+rsilab = ["packs/*.md"]

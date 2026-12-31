@@ -1,8 +1,80 @@
-# agy-rsi-lab (v0.3)
+# agy-rsi-lab & `agentmd` (v0.4.0)
 
-Bounded Self-Improving Harness (RSI) evaluation lab built for the Antigravity (`agy`) CLI using **Python 3.11+ standard library only** (`dependencies = []`).
+Neutral, **Python 3.11+ standard-library-only** (`dependencies = []`, zero `shell=True`) toolkit for auditing, causally pruning, and compiling `AGENTS.md` / `CLAUDE.md` coding-agent instruction files across any CLI (`claude`, `codex`, `opencode`, `agy`, `gemini`, `custom`, `mock`), built on top of the 44-task `rsilab` bounded self-improving harness research lab.
 
-## Architecture
+---
+
+## `agentmd` Community Quickstart
+
+Verbose human checklists often impose a **Checklist Tax**—inflating token spend, latency, and run-to-run variance without improving pass rate. `agentmd` measures that tax on your own repository tasks, prunes dead-weight/tax sections with a Zero-Regression confirmation gate, and compiles concise turn-budgeted instructions.
+
+### Supported Drivers
+Check installed CLIs locally with zero network calls:
+```sh
+PYTHONPATH=src python3 -m rsilab.agentmd_cli drivers
+# Or after `pip install -e . --no-build-isolation`:
+agentmd drivers --json
+```
+Supported drivers: `agy`, `claude`, `codex`, `opencode`, `gemini`, `custom` (`--driver-cmd` split via `shlex.split`, strictly `shell=False`), and `mock` (deterministic Markdown-aware offline simulator).
+
+### 1. Scaffold & Verify Real-Repo Tasks (`init` / `verify-tasks`)
+```sh
+# Auto-detect AGENTS.md / CLAUDE.md and test runner, scaffolding 3 tasks from git history
+agentmd init --repo . --from-git 3
+
+# Validate schema 1.0, path-traversal guards, refs, and verify_cmd (list[str], never shell strings)
+agentmd verify-tasks --tasks .agentmd/tasks.json --dry-run
+```
+
+### 2. Audit for Checklist Tax (`audit`)
+Runs paired task-level evaluation of a minimal 2-line `seed` baseline vs your current `AGENTS.md`/`CLAUDE.md` (and optionally a built-in turn-budget protocol), collapsing repeats into per-task means before 95% bootstrap CI and paired permutation testing:
+```sh
+agentmd audit \
+  --tasks .agentmd/tasks.json \
+  --driver mock \
+  --compare-turn-budget \
+  --repeats 2 --parallel 2 \
+  --out /tmp/agentmd-audit
+```
+Outputs `audit_report.json`, `audit_report.md`, and a clear verdict (`WIN`, `TOKEN_TAX`, `LATENCY_TAX`, `DOUBLE_TAX`, `REGRESSION`, or `NEUTRAL`) with 95% CI width reduction %.
+
+### 3. Causally Prune Sections (`prune`)
+Splits Markdown with a fenced-code-block-aware parser (triple backticks and tildes never split sections), classifies each section (`KEEP_CRITICAL`, `KEEP_PINNED`, `PRUNE_TAX`, `PRUNE_DEAD_WEIGHT`), runs a **mandatory Zero-Regression confirmation pass**, and performs greedy interaction restore on multi-section dependencies (falling back cleanly to the full document if regressions remain):
+```sh
+agentmd prune \
+  --tasks .agentmd/tasks.json \
+  --driver mock \
+  --strategy leave-one-out \
+  --max-restore 2 \
+  --out /tmp/agentmd-prune/AGENTS.pruned.md
+```
+> **Safety Guarantee:** Source repositories are **never** mutated during `audit`, `prune`, or `compile`—every attempt runs inside an isolated temp snapshot (`git archive` with manual entry/symlink validation or safe copytree fallback) with peer instruction files stripped. `prune` never overwrites the source file unless `--in-place` is explicitly set **and** the mandatory confirmation pass finishes with `0` regressions.
+
+### 4. Bounded Offline Compile (`compile`)
+Runs steered train-only evolution (`6,000`-char bloat cap, strict held-out task ID leak guard, Pareto Zero-Regression Gate), automatically prunes the winning candidate on `train`, and runs a single final verification on any sealed `heldout` tasks:
+```sh
+agentmd compile \
+  --tasks .agentmd/tasks.json \
+  --driver mock \
+  --rounds 2 --repeats 1 --parallel 2 \
+  --out /tmp/agentmd-compile
+```
+
+### 5. Drop-in Turn-Budget Packs (`pack`)
+Concise (`< 2.5 KB`), repo-agnostic protocols grounded in our 40.89M-token empirical findings (4–6 turn budget, single-turn parallel intake, batched 1–2 turn edits, in-process one-shot verification, stop-when-green):
+```sh
+agentmd pack --list
+agentmd pack --show turn-budget-core
+agentmd pack --export turn-budget-agents --out ./AGENTS.md
+```
+
+---
+
+## `rsilab` Research Lab & Paper Reproduction (`paper/`)
+
+All `rsilab` v0.3 benchmark suites, tests, and paper reproduction pipelines remain 100% backward compatible.
+
+### Architecture
 
 - **Locked Mutable Boundary (`src/rsilab/harness.py`):** Meta-evolution may only modify 3 files (`coding_session.md`, `prompt_rules.md`, `tool_wrapper.py`), enforced by path-traversal guards, a `6,000`-character prompt bloat cap, stdlib-only AST inspection (blocking network imports, `eval`/`exec`, `shell=True`), and `py_compile`.
 - **44 Frozen Tasks Across 3 Suites (`--suite standard|hard|hard_v2|all`):**
@@ -24,43 +96,21 @@ Bounded Self-Improving Harness (RSI) evaluation lab built for the Antigravity (`
 - **Pareto Acceptance Gate & Leak Isolation (`src/rsilab/gate.py`):**
   - Hard train-only split isolation (`build_meta_feedback()` and case-insensitive identifier-boundary regex `assert_prior_rounds_train_only()` raise `ValueError` on any held-out leak) and **Zero-Regression Veto** (`1.0 -> <1.0` rejected unconditionally).
   - `--gate-mode pareto` (CLI default) accepts either **accuracy dominance** (`candidate_mean > current_mean`) OR **Pareto efficiency dominance** (`candidate_mean >= current_mean` with `>= --min-efficiency-gain` reduction in train tokens or duration, default `0.15` / `15%`).
-  - In `pareto` mode, evolution continues past `train_mean == 1.0` by supplying a train-only `costliest_tasks` leaderboard to Meta-AGY.
   - External `RSILAB_WRAPPER_MARKER` causal activation tracking flags `possible_non_causal_lift` when `tool_wrapper.py` changes without being invoked on newly passing tasks.
-- **Meta-AGY Read-Only Hardening & Prompt Provenance (`src/rsilab/evolver.py`):**
-  - `META_STATIC_PREFIX` explicitly enforces read-only JSON-only output with no Bash/shell/file-edit tool calls.
-  - Bounded `prior_rounds` trailing window (`max_prior_rounds = 6`), full rendered `rounds/round_X/meta_prompt.txt` persistence, and 1 bounded retry (`meta_prompt_retry.txt`, `meta_retry_attempted`, `meta_retry_succeeded`) if `run_meta()` fails with `DRIVER_ERROR` containing `denied_actions`.
-- **Statistical Rigor & Reporting (`src/rsilab/stats.py`, `src/rsilab/report.py`):**
-  - Pure-stdlib `bootstrap_ci`, `paired_bootstrap_diff_ci`, `math.fsum`-hardened `paired_permutation_pvalue` (exact `2^n` sign-flip enumeration for `n <= 12`, deterministic Monte-Carlo for `n > 12`), non-parametric `cliffs_delta`, and step-down `holm_bonferroni` FWER adjustment.
-  - Reports emit 95% CIs, paired p-values, *Human Checklist Tax* (`textbook_baseline` vs `h_0`), *Pareto Gain* (`h_final` vs `textbook_baseline`), and per-split (`train` & `heldout`) token/duration deltas.
-- **3-Way Causal Ablation (`src/rsilab/ablation.py`):**
-  - Materializes `ablation_tool_only`, `ablation_session_only`, and `ablation_rules_only` from seed + evolved harnesses, supports `--variants` comma-separated subset selection (default all 6), and emits `ablation_summary.json`, `ablation_report.md`, and `ablation_table.csv` enriched with `cliffs_delta` and `p_holm`.
-- **Publication LaTeX Tables, Vector SVG Figures & Validator (`src/rsilab/paper_tables.py`, `scripts/validate_latex.py`):**
-  - `rsilab paper-tables` aggregates experiment & ablation runs into `paper_tables.md`, `paper_main_results.csv`, `paper_summary.json`, booktabs LaTeX tables under `latex/` (`table1_main.tex`..`table4_ablation.tex`), and pure-stdlib vector SVG charts under `figures/` (`fig1_checklist_tax.svg`, `fig2_causal_ablation.svg`).
-  - `scripts/validate_latex.py <tex_path> [--bib <bib_path>] [--summary <paper_summary.json>]` validates balanced braces/environments, text-mode `%`/`_` escaping, `\ref`/`\eqref` resolution, `.bib` citations, and absence of personal paths / `file://` URIs.
-- **Bounded Parallelism & Drivers (`src/rsilab/evolver.py`, `src/rsilab/drivers.py`):**
-  - `--parallel <1..8>` runs isolated per-attempt temp workspaces, external wrapper markers, and subprocesses via `ThreadPoolExecutor` with deterministic `(task_id, repeat_index)` ordering.
-  - Separate `--task-timeout` (default `180s`) and `--meta-timeout` (default `240s`).
-  - `AgyDriver` runs sandboxed non-interactive `agy` (`--mode auto` for tasks, `--mode plan` for Meta-AGY, `-p <prompt>` strictly last); `MockDriver` provides deterministic offline E2E runs.
+- **Statistical Rigor & Reporting (`src/rsilab/stats.py`, `src/rsilab/report.py`, `src/rsilab/ablation.py`, `src/rsilab/paper_tables.py`):**
+  - Pure-stdlib `bootstrap_ci`, `paired_bootstrap_diff_ci`, `math.fsum`-hardened `paired_permutation_pvalue`, `cliffs_delta`, and `holm_bonferroni`.
+  - 3-way causal ablation (`rsilab ablate`), booktabs LaTeX tables & vector SVG figures (`rsilab paper-tables`), and `scripts/validate_latex.py`.
 
-## CLI Commands
-
-- `verify-tasks --suite standard|hard|hard_v2|all`: Verifies starters FAIL and reference solutions PASS (`44/44` on `--suite all`, `28/28` on `--suite hard_v2`).
-- `eval`: Evaluates one harness on `--suite standard|hard|hard_v2|all`, `--split train|heldout|all` (optional `--task <id>`, `--repeats`, `--parallel`, `--task-timeout`).
-- `evolve`: Runs bounded RSI (`--suite`, `--gate-mode accuracy|pareto`, `--min-efficiency-gain`, `--rounds`, `--repeats`, `--parallel`, `--task-timeout`, `--meta-timeout`, `--max-total-tokens`, `--out`) followed by one sealed held-out evaluation.
-- `ablate`: Runs 3-way causal ablation (`--seed-harness`, `--evolved-harness`, `--textbook-harness`, `--suite`, `--variants`, `--split`, `--driver`, `--repeats`, `--parallel`, `--out`).
-- `paper-tables`: Aggregates `--exp-dirs ...` and optional `--ablation-dirs ...` into `--out` (emitting MD, CSV, JSON, `latex/*.tex`, and `figures/*.svg`).
-- `compare`: Prints the terminal comparison summary from an experiment directory's `summary.json`.
-
-## Quickstart
+### `rsilab` Quickstart
 
 ```sh
-# 1. Verify all 44 tasks (16 standard + 16 hard + 12 hard_heldout_v2: all starters fail, all references pass)
+# 1. Verify all 44 frozen tasks (starters fail, reference solutions pass)
 PYTHONPATH=src python3 -m rsilab verify-tasks --suite all
 
 # 2. Run the full unit & E2E test suite
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 
-# 3. Run offline mock E2E on hard_v2 (8 train + 20 sealed held-out, Pareto gate + ablation + paper tables + LaTeX check)
+# 3. Run offline mock E2E on hard_v2 (8 train + 20 sealed held-out, Pareto gate + ablation + paper tables)
 PYTHONPATH=src python3 -m rsilab evolve \
   --driver mock --suite hard_v2 --gate-mode pareto \
   --rounds 2 --repeats 1 --parallel 2 --out /tmp/rsilab-demo/exp
@@ -76,19 +126,8 @@ PYTHONPATH=src python3 -m rsilab paper-tables \
   --exp-dirs /tmp/rsilab-demo/exp \
   --ablation-dirs /tmp/rsilab-demo/ablation \
   --out /tmp/rsilab-demo/paper
-
-for f in /tmp/rsilab-demo/paper/latex/*.tex; do
-  python3 scripts/validate_latex.py "$f" --summary /tmp/rsilab-demo/paper/paper_summary.json
-done
-
-# 4. Evaluate a single hard_v2 held-out task with real `agy` CLI
-PYTHONPATH=src python3 -m rsilab eval \
-  --suite hard_v2 \
-  --harness harnesses/h0_minimal \
-  --split heldout \
-  --task hh09_backup_snapshot \
-  --driver agy \
-  --exec-model gemini-4-carbon-low \
-  --task-timeout 180 \
-  --out /tmp/rsilab-smoke
 ```
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

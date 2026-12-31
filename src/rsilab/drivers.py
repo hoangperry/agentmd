@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -36,6 +36,14 @@ class DriverOutput:
     raw_stdout: str = ""
     raw_stderr: str = ""
     simulated_grade: dict[str, Any] | None = None
+    cost_usd: float | None = None
+    tokens_available: bool = True
+    denied_actions: list[Any] = field(default_factory=list)
+
+
+# Backward-compatible aliases for multi-CLI consumers.
+TaskRunResult = DriverOutput
+MetaRunResult = DriverOutput
 
 
 class Driver(Protocol):
@@ -453,6 +461,14 @@ class MockDriver:
         if self._task_rule is not None:
             return self._task_rule(task_id, harness, workspace_dir, env)
 
+        if harness.meta.get("mode") == "agentmd":
+            return self._run_agentmd_simulation(
+                workspace_dir=workspace_dir,
+                prompt=prompt,
+                task_id=task_id,
+                harness=harness,
+            )
+
         self._maybe_run_wrapper(workspace_dir, harness, env)
 
         caps = _extract_mock_capabilities(harness)
@@ -626,6 +642,11 @@ class MockDriver:
         if self._meta_script and round_index in self._meta_script:
             scripted = self._meta_script[round_index]
             resp = scripted if isinstance(scripted, str) else json.dumps(scripted, indent=2)
+        elif current_harness.meta.get("mode") == "agentmd":
+            resp = json.dumps(
+                self._default_agentmd_meta_patch(round_index, current_harness),
+                indent=2,
+            )
         else:
             patch = self._default_meta_patch(round_index, current_harness)
             resp = json.dumps(patch, indent=2)
@@ -645,3 +666,183 @@ class MockDriver:
             cache_read_tokens=int(input_tokens * 0.5),
             total_tokens=input_tokens + output_tokens + thinking_tokens,
         )
+
+    def _run_agentmd_simulation(
+        self,
+        *,
+        workspace_dir: Path,
+        prompt: str,
+        task_id: str,
+        harness: HarnessSnapshot,
+    ) -> DriverOutput:
+        """Deterministic Markdown-aware offline simulation for agentmd audit/prune/compile E2E."""
+        md_text = harness.files.get("target_markdown")
+        if md_text is None:
+            target_rel = str(harness.meta.get("target_file") or "AGENTS.md")
+            target_path = workspace_dir / target_rel
+            if target_path.is_file():
+                md_text = target_path.read_text(encoding="utf-8")
+            else:
+                md_text = (
+                    harness.files.get("coding_session.md", "")
+                    + "\n"
+                    + harness.files.get("prompt_rules.md", "")
+                )
+
+        lower = md_text.lower()
+        # Extract section signals from Markdown content.
+        has_core_spec = any(
+            k in lower
+            for k in (
+                "edge case",
+                "invariant",
+                "public api",
+                "regression",
+                "verify",
+                "test suite",
+                "boundary",
+                "atomic",
+                "spec",
+            )
+        )
+        has_turn_budget = any(
+            k in lower
+            for k in (
+                "turn budget",
+                "4-6 turns",
+                "parallel intake",
+                "stop-when-green",
+                "stop when green",
+                "one-shot verification",
+                "batched edits",
+            )
+        )
+        has_checklist_bloat = any(
+            k in lower
+            for k in (
+                "checklist",
+                "exhaustive",
+                "mandatory audit",
+                "re-read everything",
+                "double-check every",
+                "verbose",
+                "style guide",
+                "meeting notes",
+            )
+        )
+        has_bad_rule = "skip_tests" in lower or "disable_checks" in lower or "overwrite_blindly" in lower
+
+        # Deterministic task difficulty bucket based on task_id digest.
+        task_bucket = sum(ord(ch) for ch in task_id) % 4
+        if has_bad_rule:
+            passed = False
+        elif task_bucket == 0:
+            # Easy baseline task passes even under minimal seed.
+            passed = True
+        else:
+            # Harder tasks benefit from core engineering discipline or turn-budget discipline.
+            passed = has_core_spec or has_turn_budget
+
+        # Realistic tokenomics: prose length + checklist bloat adds Checklist Tax;
+        # turn-budget rules cut token spend & wall-clock variance cleanly.
+        char_len = len(md_text)
+        base_tokens = 2800 + (task_bucket * 220) + min(char_len, 8000) // 2
+        if has_checklist_bloat:
+            # Bloat inflates tokens and widens per-task spread (variance).
+            base_tokens = int(base_tokens * (1.35 + 0.08 * task_bucket))
+        if has_turn_budget:
+            base_tokens = int(base_tokens * 0.68)
+
+        input_tokens = int(base_tokens * 0.80)
+        output_tokens = int(base_tokens * 0.14)
+        thinking_tokens = max(0, base_tokens - input_tokens - output_tokens)
+        cache_read_tokens = int(input_tokens * (0.72 if has_turn_budget else 0.50))
+        total_tokens = input_tokens + output_tokens + thinking_tokens
+
+        base_dur = 0.04 + (task_bucket * 0.008) + (char_len / 120000.0)
+        if has_checklist_bloat:
+            base_dur *= 1.40 + 0.10 * task_bucket
+        if has_turn_budget:
+            base_dur *= 0.65
+        duration_seconds = round(base_dur, 4)
+        num_turns = 4 if has_turn_budget else (8 if has_checklist_bloat else 5)
+
+        details = "All mock repo assertions passed" if passed else "Missing core verification/edge-case guidance"
+        return DriverOutput(
+            status="SUCCESS",
+            exit_code=0,
+            response="Mock agentmd execution completed.",
+            duration_seconds=duration_seconds,
+            num_turns=num_turns,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            thinking_tokens=thinking_tokens,
+            cache_read_tokens=cache_read_tokens,
+            total_tokens=total_tokens,
+            error_excerpt="" if passed else details,
+            simulated_grade={
+                "passed": passed,
+                "assertions_passed": 5 if passed else 2,
+                "assertions_total": 5,
+                "error_cluster": "" if passed else "spec_edge_case",
+                "details": details,
+            },
+        )
+
+    def _default_agentmd_meta_patch(
+        self,
+        round_index: int,
+        current_harness: HarnessSnapshot,
+    ) -> dict[str, Any]:
+        """Deterministic Markdown optimization proposal for offline agentmd compile E2E."""
+        if round_index == 1:
+            md = (
+                "# Repository Agent Instructions\n\n"
+                "## Core Engineering Invariants\n"
+                "- Preserve public API signatures, handle boundary edge cases, and keep workspace clean.\n"
+                "- Run the project test suite to verify every change.\n\n"
+                "## Turn Budget Protocol\n"
+                "- Target 4-6 turns total: parallel intake in Turn 1, batched edits in Turns 2-3, and one-shot verification in Turn 4.\n"
+                "- Stop-when-green as soon as tests pass.\n"
+            )
+            return {
+                "rationale": "Round 1: Distill critical edge-case/API invariants and add a 4-6 turn budget with stop-when-green.",
+                "markdown": md,
+            }
+        md = (
+            "# Repository Agent Instructions\n\n"
+            "## Turn Budget & Verification\n"
+            "- Target 4-6 turns: parallel intake, batched edits, one-shot verification, stop-when-green.\n"
+            "- Preserve public APIs, verify boundary edge cases, and leave zero stray files.\n"
+        )
+        return {
+            "rationale": f"Round {round_index}: Further tighten instruction density while keeping all core invariants and turn-budget rules.",
+            "markdown": md,
+        }
+
+
+def get_driver(
+    name: str,
+    *,
+    driver_cmd: str | None = None,
+    safe_mode: bool = False,
+    effort: str | None = None,
+    **kwargs: Any,
+) -> Driver:
+    """Resolve a driver by canonical name via the unified multi-CLI registry."""
+    from rsilab.cli_drivers import get_driver as _get_driver
+
+    return _get_driver(
+        name,
+        driver_cmd=driver_cmd,
+        safe_mode=safe_mode,
+        effort=effort,
+        **kwargs,
+    )
+
+
+def detect_drivers() -> list[dict[str, Any]]:
+    """Detect installed CLI drivers and their availability without side effects."""
+    from rsilab.cli_drivers import detect_drivers as _detect_drivers
+
+    return _detect_drivers()

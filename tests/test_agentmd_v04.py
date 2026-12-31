@@ -1,0 +1,1210 @@
+"""Comprehensive unit and offline E2E tests for agy-rsi-lab v0.4.0 (`agentmd`)."""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from rsilab import __version__, agentmd_cli
+from rsilab.cli_drivers import (
+    DRIVER_NAMES,
+    ClaudeDriver,
+    CodexDriver,
+    CustomCommandDriver,
+    GeminiDriver,
+    OpenCodeDriver,
+    detect_drivers,
+    get_driver,
+)
+from rsilab.drivers import (
+    AgyDriver,
+    Driver,
+    DriverOutput,
+    MetaRunResult,
+    MockDriver,
+    TaskRunResult,
+    detect_drivers as drivers_detect_drivers,
+    get_driver as drivers_get_driver,
+)
+from rsilab.md_pruner import (
+    build_compile_meta_prompt,
+    classify_checklist_tax_verdict,
+    export_pack,
+    list_packs,
+    load_pack,
+    parse_markdown_sections,
+    reassemble_sections,
+    run_audit,
+    run_compile,
+    run_prune,
+)
+from rsilab.models import HarnessSnapshot
+from rsilab.repo_tasks import (
+    DEFAULT_SEED_MARKDOWN,
+    detect_test_runner,
+    init_repo_manifest,
+    load_repo_manifest,
+    materialize_repo_workspace,
+    safe_extract_tar_bytes,
+    validate_relative_path,
+    verify_repo_manifest,
+)
+
+
+def _git(cwd: Path, *args: str) -> None:
+    proc = subprocess.run(
+        ["git", *args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr or proc.stdout}")
+
+
+def _hash_tree(root: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for p in sorted(root.rglob("*")):
+        if ".git" in p.parts or "__pycache__" in p.parts:
+            continue
+        if p.is_file():
+            rel = p.relative_to(root).as_posix()
+            out[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+def _make_temp_git_repo(base_dir: Path, *, agents_md: str | None = None) -> Path:
+    repo = base_dir / "sample_repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test Bot")
+
+    (repo / "calc.py").write_text(
+        "def add(a: int, b: int) -> int:\n    return a + b\n",
+        encoding="utf-8",
+    )
+    tests_dir = repo / "tests"
+    tests_dir.mkdir(exist_ok=True)
+    (tests_dir / "test_calc.py").write_text(
+        "import unittest\nfrom calc import add\n\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_add(self):\n"
+        "        self.assertEqual(add(2, 3), 5)\n",
+        encoding="utf-8",
+    )
+    default_agents = agents_md or (
+        "# Sample Repo Instructions\n\n"
+        "## Core Invariants\n"
+        "- Preserve public API signatures, handle boundary edge cases, and run the test suite to verify changes.\n\n"
+        "## Verbose Checklist\n"
+        "- Perform an exhaustive mandatory audit and double-check every style guide rule and meeting notes.\n"
+        "- Always re-read everything across all directories before finishing.\n\n"
+        "## Misc Notes\n"
+        "- Keep comments tidy.\n"
+    )
+    (repo / "AGENTS.md").write_text(default_agents, encoding="utf-8")
+    (repo / "CLAUDE.md").write_text("# Peer Claude File\nDo not leak this.\n", encoding="utf-8")
+    (repo / ".cursorrules").write_text("peer cursor rules\n", encoding="utf-8")
+
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "feat: initial calc module and tests")
+
+    (repo / "calc.py").write_text(
+        "def add(a: int, b: int) -> int:\n    return a + b\n\n"
+        "def sub(a: int, b: int) -> int:\n    return a - b\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "calc.py")
+    _git(repo, "commit", "-q", "-m", "feat: add sub helper")
+    return repo
+
+
+def _write_manifest(repo: Path, manifest_path: Path, *, include_heldout: bool = True) -> Path:
+    tasks = [
+        {
+            "id": "tr01_add",
+            "title": "Fix add edge case",
+            "family": "bugfix",
+            "split": "train",
+            "prompt": "Ensure add handles integer inputs cleanly.",
+            "verify_cmd": [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+            "timeout_seconds": 30,
+        },
+        {
+            "id": "tr02_sub",
+            "title": "Fix sub edge case",
+            "family": "bugfix",
+            "split": "train",
+            "prompt": "Ensure sub handles integer inputs cleanly.",
+            "verify_cmd": [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+            "timeout_seconds": 30,
+        },
+        {
+            "id": "tr03_api",
+            "title": "Preserve public API",
+            "family": "refactor",
+            "split": "train",
+            "prompt": "Keep calc public API intact.",
+            "verify_cmd": [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+            "timeout_seconds": 30,
+        },
+    ]
+    if include_heldout:
+        tasks.extend(
+            [
+                {
+                    "id": "ho01_sealed_eval",
+                    "title": "Heldout check 1",
+                    "family": "bugfix",
+                    "split": "heldout",
+                    "prompt": "Verify heldout invariant 1.",
+                    "verify_cmd": [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+                    "timeout_seconds": 30,
+                },
+                {
+                    "id": "ho02_sealed_eval",
+                    "title": "Heldout check 2",
+                    "family": "refactor",
+                    "split": "heldout",
+                    "prompt": "Verify heldout invariant 2.",
+                    "verify_cmd": [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+                    "timeout_seconds": 30,
+                },
+            ]
+        )
+
+    payload = {
+        "schema_version": "1.0",
+        "repo_path": os.path.relpath(repo, manifest_path.parent),
+        "base_ref": "HEAD",
+        "target_file": "AGENTS.md",
+        "tasks": tasks,
+    }
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return manifest_path
+
+
+class TestMultiCliDrivers(unittest.TestCase):
+    def test_version_and_backward_compat_exports(self) -> None:
+        self.assertEqual(__version__, "0.4.0")
+        self.assertIs(TaskRunResult, DriverOutput)
+        self.assertIs(MetaRunResult, DriverOutput)
+        self.assertIsNotNone(Driver)
+        self.assertIsNotNone(AgyDriver)
+        self.assertIsNotNone(MockDriver)
+        self.assertEqual(len(drivers_detect_drivers()), len(DRIVER_NAMES))
+        self.assertIsInstance(drivers_get_driver("mock"), MockDriver)
+
+    def test_detect_drivers_structure(self) -> None:
+        rows = detect_drivers()
+        names = [r["name"] for r in rows]
+        self.assertEqual(tuple(names), DRIVER_NAMES)
+        by_name = {r["name"]: r for r in rows}
+        self.assertTrue(by_name["mock"]["available"])
+        self.assertTrue(by_name["custom"]["available"])
+        for row in rows:
+            self.assertIn("status", row)
+            self.assertIn("binary", row)
+            self.assertIn("description", row)
+
+    def test_get_driver_registry_all_and_invalid(self) -> None:
+        self.assertIsInstance(get_driver("agy"), AgyDriver)
+        self.assertIsInstance(get_driver("claude", safe_mode=True, effort="high"), ClaudeDriver)
+        self.assertIsInstance(get_driver("codex", effort="medium"), CodexDriver)
+        self.assertIsInstance(get_driver("opencode"), OpenCodeDriver)
+        self.assertIsInstance(get_driver("gemini"), GeminiDriver)
+        self.assertIsInstance(get_driver("custom", driver_cmd="echo hi"), CustomCommandDriver)
+        self.assertIsInstance(get_driver("mock"), MockDriver)
+        with self.assertRaises(ValueError):
+            get_driver("custom")
+        with self.assertRaises(ValueError):
+            get_driver("unknown_cli")
+
+    def test_claude_driver_command_and_json_parse(self) -> None:
+        drv = ClaudeDriver(safe_mode=True, effort="medium")
+        cmd = drv.build_command(model="claude-sonnet", mode="auto")
+        self.assertEqual(cmd[:6], ["claude", "-p", "--output-format", "json", "--no-session-persistence", "--disable-slash-commands"])
+        self.assertIn("--permission-mode", cmd)
+        self.assertIn("auto", cmd)
+        self.assertIn("--safe-mode", cmd)
+        self.assertIn("--model", cmd)
+        self.assertIn("--effort", cmd)
+
+        plan_cmd = drv.build_command(model="claude-sonnet", mode="plan")
+        self.assertEqual(plan_cmd[plan_cmd.index("--permission-mode") + 1], "plan")
+
+        sample = json.dumps(
+            {
+                "type": "result",
+                "subtype": "success",
+                "is_error": False,
+                "result": "OK",
+                "num_turns": 2,
+                "duration_ms": 1450,
+                "total_cost_usd": 0.0125,
+                "permission_denials": [],
+                "usage": {
+                    "input_tokens": 1200,
+                    "output_tokens": 150,
+                    "cache_read_input_tokens": 800,
+                    "cache_creation_input_tokens": 50,
+                    "output_tokens_details": {"thinking_tokens": 40},
+                },
+            }
+        )
+        out = drv.parse_claude_json(sample, elapsed=1.5, returncode=0)
+        self.assertEqual(out.status, "SUCCESS")
+        self.assertEqual(out.response, "OK")
+        self.assertEqual(out.num_turns, 2)
+        self.assertEqual(out.duration_seconds, 1.45)
+        self.assertEqual(out.cost_usd, 0.0125)
+        self.assertEqual(out.cache_read_tokens, 800)
+        self.assertEqual(out.thinking_tokens, 40)
+        self.assertEqual(out.total_tokens, 1200 + 150 + 800 + 50)
+        self.assertTrue(out.tokens_available)
+
+        err_json = json.dumps(
+            {
+                "type": "result",
+                "is_error": True,
+                "terminal_reason": "api_error",
+                "api_error_status": 429,
+                "result": "Rate limit exceeded",
+                "usage": {"input_tokens": 0, "output_tokens": 0},
+            }
+        )
+        err_out = drv.parse_claude_json(err_json, elapsed=0.3, returncode=1)
+        self.assertEqual(err_out.status, "DRIVER_ERROR")
+        self.assertIn("429", err_out.error_excerpt)
+
+    def test_claude_driver_meta_denied_actions_bounded_retry(self) -> None:
+        drv = ClaudeDriver()
+        snap = HarnessSnapshot(name="h", harness_dir=".", files={}, content_hash="x")
+        denied_payload = json.dumps(
+            {
+                "type": "result",
+                "is_error": False,
+                "result": "",
+                "num_turns": 1,
+                "duration_ms": 500,
+                "total_cost_usd": 0.01,
+                "permission_denials": [{"tool": "Bash"}],
+                "usage": {"input_tokens": 100, "output_tokens": 20},
+            }
+        )
+        ok_payload = json.dumps(
+            {
+                "type": "result",
+                "is_error": False,
+                "result": '{"rationale":"ok","markdown":"# Hi"}',
+                "num_turns": 1,
+                "duration_ms": 700,
+                "total_cost_usd": 0.02,
+                "permission_denials": [],
+                "usage": {"input_tokens": 200, "output_tokens": 30},
+            }
+        )
+        fake_procs = [
+            subprocess.CompletedProcess(["claude"], 0, denied_payload, ""),
+            subprocess.CompletedProcess(["claude"], 0, ok_payload, ""),
+        ]
+        with mock.patch("rsilab.cli_drivers.subprocess.run", side_effect=fake_procs) as m_run:
+            out = drv.run_meta(Path("."), "optimize", "claude-sonnet", 30, 1, snap)
+        self.assertEqual(m_run.call_count, 2)
+        self.assertEqual(out.status, "SUCCESS")
+        self.assertEqual(out.total_tokens, 350)
+        self.assertEqual(out.cost_usd, 0.03)
+
+    def test_codex_driver_command_and_jsonl_parse(self) -> None:
+        drv = CodexDriver(effort="low")
+        cmd = drv.build_command(Path("/tmp/ws"), model="gpt-5-codex", mode="auto")
+        self.assertEqual(cmd[:2], ["codex", "exec"])
+        self.assertIn("--json", cmd)
+        self.assertIn("--ephemeral", cmd)
+        self.assertIn("--skip-git-repo-check", cmd)
+        self.assertIn("--ignore-user-config", cmd)
+        self.assertIn("--ignore-rules", cmd)
+        self.assertEqual(cmd[cmd.index("--sandbox") + 1], "workspace-write")
+        self.assertEqual(cmd[-1], "-")
+
+        meta_cmd = drv.build_command(Path("/tmp/ws"), mode="plan")
+        self.assertEqual(meta_cmd[meta_cmd.index("--sandbox") + 1], "read-only")
+
+        jsonl = "\n".join(
+            [
+                "non-json preamble banner line",
+                json.dumps({"type": "thread.started", "thread_id": "t1"}),
+                json.dumps({"type": "item.completed", "item": {"type": "error", "severity": "warning", "message": "ignored warning"}}),
+                json.dumps({"type": "turn.started"}),
+                json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "step 1"}}),
+                json.dumps({"type": "turn.completed", "usage": {"input_tokens": 500, "cached_input_tokens": 300, "output_tokens": 50}}),
+                json.dumps({"type": "turn.started"}),
+                json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "FINAL OK"}}),
+                json.dumps({"type": "turn.completed", "usage": {"input_tokens": 700, "cached_input_tokens": 400, "output_tokens": 80}}),
+            ]
+        )
+        out = drv.parse_codex_jsonl(jsonl, elapsed=2.1, returncode=0)
+        self.assertEqual(out.status, "SUCCESS")
+        self.assertEqual(out.response, "FINAL OK")
+        self.assertEqual(out.num_turns, 2)
+        self.assertEqual(out.input_tokens, 1200)
+        self.assertEqual(out.output_tokens, 130)
+        self.assertEqual(out.cache_read_tokens, 700)
+        self.assertEqual(out.total_tokens, 1330)
+        self.assertTrue(out.tokens_available)
+
+        err_jsonl = json.dumps({"type": "turn.failed", "error": {"message": "HTTP 429 rate limit"}})
+        err_out = drv.parse_codex_jsonl(err_jsonl, elapsed=0.5, returncode=1)
+        self.assertEqual(err_out.status, "DRIVER_ERROR")
+        self.assertIn("429", err_out.error_excerpt)
+
+    def test_opencode_driver_command_and_parse(self) -> None:
+        drv = OpenCodeDriver()
+        cmd = drv.build_command(prompt="hello", model="openai/gpt-5", mode="auto")
+        self.assertIn("--auto", cmd)
+        self.assertIn("--archived", cmd)
+        self.assertEqual(cmd[-1], "hello")
+
+        meta_cmd = drv.build_command(prompt="plan", mode="plan")
+        self.assertNotIn("--auto", meta_cmd)
+
+        stream = "\n".join(
+            [
+                json.dumps({"type": "text", "part": {"text": "Done!"}}),
+                json.dumps(
+                    {
+                        "type": "step_finish",
+                        "part": {
+                            "tokens": {"input": 400, "output": 60, "reasoning": 20, "cache": {"read": 100}},
+                            "cost": 0.004,
+                        },
+                    }
+                ),
+            ]
+        )
+        out = drv.parse_opencode_output(stream, elapsed=1.2, returncode=0)
+        self.assertEqual(out.status, "SUCCESS")
+        self.assertEqual(out.response, "Done!")
+        self.assertEqual(out.num_turns, 1)
+        self.assertEqual(out.total_tokens, 580)
+        self.assertEqual(out.cache_read_tokens, 100)
+        self.assertEqual(out.cost_usd, 0.004)
+        self.assertTrue(out.tokens_available)
+
+        flat = json.dumps({"response": "flat ok", "num_turns": 2, "usage": {"input_tokens": 100, "output_tokens": 25}})
+        out_flat = drv.parse_opencode_output(flat, elapsed=0.4, returncode=0)
+        self.assertEqual(out_flat.status, "SUCCESS")
+        self.assertEqual(out_flat.total_tokens, 125)
+
+        err_out = drv.parse_opencode_output(json.dumps({"type": "error", "error": {"message": "429 too many requests"}}), elapsed=0.2, returncode=1)
+        self.assertEqual(err_out.status, "DRIVER_ERROR")
+        self.assertIn("429", err_out.error_excerpt)
+
+    def test_codex_driver_missing_binary_and_timeout_status(self) -> None:
+        drv = CodexDriver(codex_bin="definitely_missing_codex_binary_xyz")
+        snap = HarnessSnapshot(name="h", harness_dir=".", files={}, content_hash="x")
+        missing = drv.run_task(Path("."), "hi", "", 10, {}, "t1", snap)
+        self.assertEqual(missing.status, "DRIVER_ERROR")
+        self.assertEqual(missing.exit_code, 127)
+        self.assertFalse(missing.tokens_available)
+
+        timeout_out = drv.parse_codex_jsonl(
+            json.dumps({"type": "turn.failed", "error": {"message": "request timed out"}}),
+            elapsed=30.0,
+            returncode=1,
+        )
+        self.assertEqual(timeout_out.status, "TIMEOUT")
+
+    def test_gemini_driver_command_parse_and_unavailable(self) -> None:
+        drv = GeminiDriver(gemini_bin="definitely_missing_gemini_binary_xyz")
+        cmd = drv.build_command(prompt="hi", model="gemini-2.5-pro", mode="auto")
+        self.assertIn("--yolo", cmd)
+        self.assertIn("--output-format", cmd)
+        meta_cmd = drv.build_command(prompt="hi", mode="plan")
+        self.assertNotIn("--yolo", meta_cmd)
+
+        payload = json.dumps(
+            {
+                "response": "OK",
+                "stats": {
+                    "models": {
+                        "gemini-2.5-pro": {
+                            "tokens": {"prompt": 300, "candidates": 40, "thoughts": 10, "cached": 120, "total": 350},
+                            "api": {"totalRequests": 2, "totalLatencyMs": 1200},
+                        }
+                    }
+                },
+            }
+        )
+        out = drv.parse_gemini_json(payload, elapsed=1.5, returncode=0)
+        self.assertEqual(out.status, "SUCCESS")
+        self.assertEqual(out.response, "OK")
+        self.assertEqual(out.total_tokens, 350)
+        self.assertEqual(out.cache_read_tokens, 120)
+        self.assertEqual(out.num_turns, 2)
+        self.assertEqual(out.duration_seconds, 1.2)
+        self.assertTrue(out.tokens_available)
+
+        # Real FileNotFoundError handling when binary is absent
+        snap = HarnessSnapshot(name="h", harness_dir=".", files={}, content_hash="x")
+        missing = drv.run_task(Path("."), "hi", "", 10, {}, "t1", snap)
+        self.assertEqual(missing.status, "DRIVER_ERROR")
+        self.assertEqual(missing.exit_code, 127)
+        self.assertIn("unavailable", missing.error_excerpt.lower())
+        self.assertFalse(missing.tokens_available)
+
+    def test_custom_command_driver_json_and_plain_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ws = Path(td)
+            (ws / "AGENTS.md").write_text("# Test\n", encoding="utf-8")
+            snap = HarnessSnapshot(
+                name="h",
+                harness_dir=".",
+                files={"target_markdown": "# Test\n"},
+                content_hash="x",
+                meta={"mode": "agentmd", "target_file": "AGENTS.md"},
+            )
+
+            # 1) Plain stdout -> tokens_available=False, wall-clock duration, placeholders resolved
+            script_plain = ws / "plain_runner.py"
+            script_plain.write_text(
+                "import sys\n"
+                "print('args:', sys.argv[1:])\n",
+                encoding="utf-8",
+            )
+            cmd_plain = (
+                f"{sys.executable} {script_plain} {{prompt_file}} {{workdir}} {{model}} {{mode}} {{harness_file}}"
+            )
+            drv_plain = CustomCommandDriver(cmd_plain)
+            out_plain = drv_plain.run_task(ws, "hello prompt", "m1", 15, {}, "t1", snap)
+            self.assertEqual(out_plain.status, "SUCCESS")
+            self.assertFalse(out_plain.tokens_available)
+            self.assertEqual(out_plain.total_tokens, 0)
+            self.assertIn("m1", out_plain.response)
+            self.assertIn("auto", out_plain.response)
+            self.assertIn("AGENTS.md", out_plain.response)
+
+            # 2) JSON telemetry stdout -> tokens_available=True
+            script_json = ws / "json_runner.py"
+            script_json.write_text(
+                "import json\n"
+                "print(json.dumps({'response': 'ok', 'num_turns': 3, 'usage': {'input_tokens': 210, 'output_tokens': 40, 'total_tokens': 250}}))\n",
+                encoding="utf-8",
+            )
+            drv_json = CustomCommandDriver(f"{sys.executable} {script_json} {{prompt_file}}")
+            out_json = drv_json.run_task(ws, "hello", "m1", 15, {}, "t1", snap)
+            self.assertEqual(out_json.status, "SUCCESS")
+            self.assertTrue(out_json.tokens_available)
+            self.assertEqual(out_json.total_tokens, 250)
+            self.assertEqual(out_json.num_turns, 3)
+
+
+class TestMarkdownParser(unittest.TestCase):
+    def test_fenced_backticks_and_tildes_roundtrip(self) -> None:
+        md = (
+            "# Repo Guide\n\n"
+            "Intro line.\n\n"
+            "## Setup Commands\n"
+            "```bash\n"
+            "# Not a heading\n"
+            "## Also not a heading\n"
+            "pytest -q\n"
+            "```\n\n"
+            "## Verification Rules\n"
+            "~~~python\n"
+            "## Comment inside tilde fence\n"
+            "def f():\n"
+            "    return 1\n"
+            "~~~\n"
+            "- Always verify.\n"
+        )
+        sections = parse_markdown_sections(md)
+        self.assertEqual(len(sections), 3)
+        self.assertTrue(sections[0].is_preamble)
+        self.assertEqual(sections[0].slug, "s00_preamble")
+        self.assertEqual(sections[1].slug, "s01_setup_commands")
+        self.assertEqual(sections[2].slug, "s02_verification_rules")
+        self.assertIn("## Also not a heading", sections[1].content)
+        self.assertIn("## Comment inside tilde fence", sections[2].content)
+        self.assertEqual(reassemble_sections(sections), md)
+
+    def test_fallback_h1_h3_and_paragraphs(self) -> None:
+        h1_md = "# Alpha\nBody A\n\n# Beta\nBody B\n"
+        s1 = parse_markdown_sections(h1_md)
+        self.assertEqual(len(s1), 2)
+        self.assertEqual(reassemble_sections(s1), h1_md)
+
+        h3_md = "### One\nBody 1\n\n### Two\nBody 2\n"
+        s3 = parse_markdown_sections(h3_md)
+        self.assertEqual(len(s3), 2)
+        self.assertEqual(reassemble_sections(s3), h3_md)
+
+        para_md = "Paragraph one.\n\n```sh\n# block\n\necho hi\n```\n\nParagraph three.\n"
+        sp = parse_markdown_sections(para_md)
+        self.assertEqual(len(sp), 3)
+        self.assertEqual(reassemble_sections(sp), para_md)
+
+    def test_duplicate_headings_produce_unique_slugs(self) -> None:
+        md = "## Rules\nA\n\n## Rules\nB\n"
+        secs = parse_markdown_sections(md)
+        self.assertEqual([s.slug for s in secs], ["s01_rules", "s02_rules"])
+        self.assertEqual(reassemble_sections(secs), md)
+
+
+class TestRepoTasksAndSecurity(unittest.TestCase):
+    def test_path_traversal_and_absolute_rejected(self) -> None:
+        for bad in ("../AGENTS.md", "/etc/passwd", "a/../../b", "sub\\file.md", "C:/evil.md", "", ".", "a\x00b"):
+            with self.assertRaises(ValueError, msg=f"Should reject {bad!r}"):
+                validate_relative_path(bad)
+        self.assertEqual(validate_relative_path("docs/AGENTS.md").as_posix(), "docs/AGENTS.md")
+
+    def test_manifest_validation_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = root / "bad.json"
+
+            # Shell string verify_cmd rejected
+            mpath.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "repo_path": str(repo),
+                        "tasks": [{"id": "t1", "prompt": "p", "verify_cmd": "pytest -q"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_repo_manifest(mpath)
+
+            # Duplicate IDs rejected
+            mpath.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "repo_path": str(repo),
+                        "tasks": [
+                            {"id": "dup", "prompt": "p", "verify_cmd": ["true"]},
+                            {"id": "dup", "prompt": "p2", "verify_cmd": ["true"]},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_repo_manifest(mpath)
+
+            # Path traversal target_file rejected
+            mpath.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "repo_path": str(repo),
+                        "target_file": "../escape.md",
+                        "tasks": [{"id": "t1", "prompt": "p", "verify_cmd": ["true"]}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_repo_manifest(mpath)
+
+    def test_safe_extract_tar_rejects_traversal_and_escaping_symlinks(self) -> None:
+        def _build_tar(entries: list[tuple[str, bytes | None, str | None]]) -> bytes:
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w") as tf:
+                for name, data, sym in entries:
+                    ti = tarfile.TarInfo(name=name)
+                    if sym is not None:
+                        ti.type = tarfile.SYMTYPE
+                        ti.linkname = sym
+                        tf.addfile(ti)
+                    else:
+                        payload = data or b""
+                        ti.size = len(payload)
+                        tf.addfile(ti, io.BytesIO(payload))
+            return buf.getvalue()
+
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "out"
+            bad_trav = _build_tar([("../evil.txt", b"x", None)])
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(bad_trav, dest)
+            self.assertFalse((Path(td) / "evil.txt").exists())
+
+            bad_abs = _build_tar([("/tmp/evil.txt", b"x", None)])
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(bad_abs, dest)
+
+            bad_sym = _build_tar([("sub/escape_link", None, "../../../etc/passwd")])
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(bad_sym, dest)
+
+            good_tar = _build_tar([("a.txt", b"hello", None), ("link_a", None, "a.txt")])
+            safe_extract_tar_bytes(good_tar, dest)
+            self.assertEqual((dest / "a.txt").read_text(encoding="utf-8"), "hello")
+
+    def test_copytree_fallback_rejects_escaping_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            outside = root / "outside_file.txt"
+            outside.write_text("outside-boundary", encoding="utf-8")
+            repo = root / "plain_repo"
+            repo.mkdir()
+            (repo / "AGENTS.md").write_text("# Hi\n", encoding="utf-8")
+            os.symlink(str(outside), repo / "bad_link.txt")
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            with self.assertRaises(ValueError):
+                materialize_repo_workspace(
+                    manifest,
+                    manifest.tasks[0],
+                    root / "ws",
+                    candidate_markdown="# Candidate\n",
+                )
+
+    def test_repo_immutability_and_peer_stripping(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            before_hashes = _hash_tree(repo)
+            mpath = _write_manifest(repo, root / ".agentmd" / "tasks.json")
+            manifest = load_repo_manifest(mpath)
+
+            ws = root / "isolated_ws"
+            info = materialize_repo_workspace(
+                manifest,
+                manifest.tasks[0],
+                ws,
+                candidate_markdown="# Injected Candidate\n",
+            )
+            self.assertEqual(info["method"], "git_archive")
+            self.assertIn("CLAUDE.md", info["stripped_peers"])
+            self.assertIn(".cursorrules", info["stripped_peers"])
+            self.assertFalse((ws / "CLAUDE.md").exists())
+            self.assertFalse((ws / ".cursorrules").exists())
+            self.assertEqual((ws / "AGENTS.md").read_text(encoding="utf-8"), "# Injected Candidate\n")
+
+            # Source repo must be completely untouched
+            self.assertEqual(_hash_tree(repo), before_hashes)
+            self.assertTrue((repo / "CLAUDE.md").is_file())
+            self.assertTrue((repo / ".cursorrules").is_file())
+
+    def test_init_repo_manifest_from_git_and_runner_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            (repo / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+            self.assertEqual(detect_test_runner(repo)[0], "pytest")
+
+            go_dir = root / "go_repo"
+            go_dir.mkdir()
+            (go_dir / "go.mod").write_text("module example\n", encoding="utf-8")
+            self.assertEqual(detect_test_runner(go_dir), ("go", ["go", "test", "./..."]))
+
+            rust_dir = root / "rust_repo"
+            rust_dir.mkdir()
+            (rust_dir / "Cargo.toml").write_text("[package]\nname='x'\n", encoding="utf-8")
+            self.assertEqual(detect_test_runner(rust_dir), ("cargo", ["cargo", "test"]))
+
+            js_dir = root / "js_repo"
+            js_dir.mkdir()
+            (js_dir / "package.json").write_text(json.dumps({"devDependencies": {"vitest": "1.0.0"}}), encoding="utf-8")
+            self.assertEqual(detect_test_runner(js_dir)[0], "vitest")
+
+            info = init_repo_manifest(repo, out_path=root / "scaffold.json", from_git=2)
+            self.assertEqual(info["num_tasks"], 2)
+            self.assertEqual(info["target_file"], "AGENTS.md")
+            loaded = load_repo_manifest(Path(info["manifest_path"]))
+            self.assertEqual(len(loaded.tasks), 2)
+            self.assertIn("TODO:", loaded.tasks[0].prompt)
+
+    def test_verify_repo_manifest_dry_run_and_execute(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+
+            dry = verify_repo_manifest(mpath, dry_run=True)
+            self.assertTrue(dry["ok"])
+            self.assertEqual(dry["num_tasks"], 3)
+
+            full = verify_repo_manifest(mpath, dry_run=False)
+            self.assertTrue(full["ok"])
+            self.assertTrue(all(t["ok"] for t in full["tasks"]))
+
+
+class TestAuditPruneCompile(unittest.TestCase):
+    def test_audit_verdicts_all_labels(self) -> None:
+        self.assertEqual(
+            classify_checklist_tax_verdict({"accuracy_delta_pp": 5.0, "token_delta_pct": 20.0, "duration_delta_pct": 20.0, "regressed_tasks": []})[0],
+            "WIN",
+        )
+        self.assertEqual(
+            classify_checklist_tax_verdict({"accuracy_delta_pp": -5.0, "token_delta_pct": -10.0, "duration_delta_pct": -10.0, "regressed_tasks": ["t1"]})[0],
+            "REGRESSION",
+        )
+        self.assertEqual(
+            classify_checklist_tax_verdict({"accuracy_delta_pp": 0.0, "token_delta_pct": 25.0, "duration_delta_pct": 30.0, "regressed_tasks": []})[0],
+            "DOUBLE_TAX",
+        )
+        self.assertEqual(
+            classify_checklist_tax_verdict({"accuracy_delta_pp": 0.0, "token_delta_pct": 22.0, "duration_delta_pct": 2.0, "regressed_tasks": []})[0],
+            "TOKEN_TAX",
+        )
+        self.assertEqual(
+            classify_checklist_tax_verdict({"accuracy_delta_pp": 0.0, "token_delta_pct": 1.0, "duration_delta_pct": 22.0, "regressed_tasks": []})[0],
+            "LATENCY_TAX",
+        )
+        self.assertEqual(
+            classify_checklist_tax_verdict({"accuracy_delta_pp": 0.0, "token_delta_pct": -20.0, "duration_delta_pct": -18.0, "regressed_tasks": []})[0],
+            "WIN",
+        )
+        self.assertEqual(
+            classify_checklist_tax_verdict({"accuracy_delta_pp": 0.0, "token_delta_pct": 2.0, "duration_delta_pct": -1.0, "regressed_tasks": []})[0],
+            "NEUTRAL",
+        )
+
+    def test_audit_turn_budget_and_repeat_collapse(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            before = _hash_tree(repo)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            out_dir = root / "audit_out"
+
+            report = run_audit(
+                manifest=manifest,
+                driver=MockDriver(),
+                model="",
+                out_dir=out_dir,
+                repeats=3,
+                parallel=2,
+                compare_turn_budget=True,
+            )
+            self.assertTrue((out_dir / "audit_report.json").is_file())
+            self.assertTrue((out_dir / "audit_report.md").is_file())
+            self.assertIn("turn_budget", report["variants"])
+            # Collapses 3 repeats x 3 tasks -> n=3 per-task means (no pseudoreplication)
+            self.assertEqual(report["variants"]["current"]["ci"]["accuracy"]["n"], 3)
+            self.assertIn("token_ci_width_reduction_pct", report["comparisons"]["turn_budget_vs_current"])
+            self.assertLess(report["comparisons"]["turn_budget_vs_current"]["token_delta_pct"], 0.0)
+            self.assertEqual(_hash_tree(repo), before)
+
+    def test_audit_tokens_available_false_graceful(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            runner = root / "noop.py"
+            runner.write_text("print('plain ok')\n", encoding="utf-8")
+            drv = CustomCommandDriver(f"{sys.executable} {runner} {{prompt_file}}")
+            out_dir = root / "audit_plain"
+
+            report = run_audit(
+                manifest=manifest,
+                driver=drv,
+                model="",
+                out_dir=out_dir,
+                repeats=1,
+            )
+            self.assertFalse(report["tokens_available"])
+            self.assertIsNone(report["comparisons"]["current_vs_seed"]["token_delta_pct"])
+            self.assertIsNone(report["comparisons"]["current_vs_seed"]["total_tokens"])
+            md_text = (out_dir / "audit_report.md").read_text(encoding="utf-8")
+            self.assertIn("telemetry unavailable", md_text)
+
+    def test_prune_leave_one_out_and_pinning(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            before = _hash_tree(repo)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            def _rule(task_id: str, harness: HarnessSnapshot, ws: Path, env: dict[str, str]) -> DriverOutput:
+                md = harness.files["target_markdown"].lower()
+                has_core = "core invariants" in md
+                has_tax = "verbose checklist" in md
+                passed = has_core
+                toks = 6000 if has_tax else 2500
+                dur = 0.25 if has_tax else 0.08
+                return DriverOutput(
+                    status="SUCCESS",
+                    exit_code=0,
+                    response="ok",
+                    duration_seconds=dur,
+                    num_turns=4,
+                    input_tokens=toks,
+                    output_tokens=100,
+                    thinking_tokens=0,
+                    cache_read_tokens=0,
+                    total_tokens=toks + 100,
+                    simulated_grade={"passed": passed, "assertions_passed": 1 if passed else 0, "assertions_total": 1, "error_cluster": "", "details": ""},
+                )
+
+            out_dir = root / "prune_out"
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_rule),
+                model="",
+                out_dir=out_dir,
+                strategy="leave-one-out",
+                keep_sections=["s03_misc_notes"],
+                in_place=False,
+            )
+            by_slug = {s["slug"]: s for s in rep["sections"]}
+            self.assertEqual(by_slug["s00_preamble"]["classification"], "KEEP_PINNED")
+            self.assertEqual(by_slug["s01_core_invariants"]["classification"], "KEEP_CRITICAL")
+            self.assertEqual(by_slug["s02_verbose_checklist"]["classification"], "PRUNE_TAX")
+            self.assertEqual(by_slug["s03_misc_notes"]["classification"], "KEEP_PINNED")
+            self.assertTrue(rep["confirmation"]["passed"])
+            self.assertFalse(rep["interaction_fallback"])
+            self.assertFalse(rep["in_place_written"])
+            self.assertIn("Core Invariants", rep["pruned_markdown"])
+            self.assertNotIn("Verbose Checklist", rep["pruned_markdown"])
+            self.assertTrue((out_dir / "pruned.diff").is_file())
+            self.assertTrue((out_dir / "prune_report.json").is_file())
+            self.assertTrue((out_dir / "prune_report.md").is_file())
+            # Source repo untouched when in_place=False
+            self.assertEqual(_hash_tree(repo), before)
+
+    def test_prune_single_section_strategy(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(),
+                model="",
+                out_dir=root / "prune_single",
+                strategy="single-section",
+            )
+            self.assertEqual(rep["strategy"], "single-section")
+            self.assertTrue(rep["confirmation"]["passed"])
+            self.assertLess(rep["final_chars"], rep["original_chars"])
+
+    def test_prune_interaction_greedy_restore_succeeds(self) -> None:
+        """Removing Section A alone OR Section B alone passes, but removing BOTH fails -> greedy restore rescues."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            md = (
+                "# Title\n\n"
+                "## Guard A\nRule alpha.\n\n"
+                "## Guard B\nRule beta.\n\n"
+                "## Bloat Tax\nVerbose checklist filler.\n"
+            )
+            repo = _make_temp_git_repo(root, agents_md=md)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            def _interaction_rule(task_id: str, harness: HarnessSnapshot, ws: Path, env: dict[str, str]) -> DriverOutput:
+                text = harness.files["target_markdown"]
+                has_a = "Rule alpha." in text
+                has_b = "Rule beta." in text
+                has_bloat = "Verbose checklist filler." in text
+                # Disjunctive interaction: passes if AT LEAST ONE of Guard A or Guard B is present!
+                passed = has_a or has_b
+                toks = 5000 if has_bloat else 2000
+                return DriverOutput(
+                    status="SUCCESS",
+                    exit_code=0,
+                    response="ok",
+                    duration_seconds=0.20 if has_bloat else 0.08,
+                    num_turns=4,
+                    input_tokens=toks,
+                    output_tokens=100,
+                    thinking_tokens=0,
+                    cache_read_tokens=0,
+                    total_tokens=toks + 100,
+                    simulated_grade={"passed": passed, "assertions_passed": 1 if passed else 0, "assertions_total": 1, "error_cluster": "", "details": ""},
+                )
+
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_interaction_rule),
+                model="",
+                out_dir=root / "prune_restore",
+                strategy="leave-one-out",
+                max_restore=2,
+            )
+            self.assertFalse(rep["interaction_fallback"])
+            self.assertTrue(rep["confirmation"]["passed"])
+            self.assertGreaterEqual(len(rep["restore_history"]), 1)
+            self.assertNotIn("Verbose checklist filler.", rep["pruned_markdown"])
+            self.assertTrue(
+                ("Rule alpha." in rep["pruned_markdown"]) or ("Rule beta." in rep["pruned_markdown"])
+            )
+
+    def test_prune_interaction_fallback_and_inplace_safety_gate(self) -> None:
+        """If confirmation still fails after max_restore=0, fallback to full and REFUSE --in-place overwrite."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            md = "# Title\n\n## Guard A\nRule alpha.\n\n## Guard B\nRule beta.\n"
+            repo = _make_temp_git_repo(root, agents_md=md)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            def _interaction_rule(task_id: str, harness: HarnessSnapshot, ws: Path, env: dict[str, str]) -> DriverOutput:
+                text = harness.files["target_markdown"]
+                passed = ("Rule alpha." in text) or ("Rule beta." in text)
+                return DriverOutput(
+                    status="SUCCESS",
+                    exit_code=0,
+                    response="ok",
+                    duration_seconds=0.05,
+                    num_turns=3,
+                    input_tokens=1000,
+                    output_tokens=100,
+                    thinking_tokens=0,
+                    cache_read_tokens=0,
+                    total_tokens=1100,
+                    simulated_grade={"passed": passed, "assertions_passed": 1 if passed else 0, "assertions_total": 1, "error_cluster": "", "details": ""},
+                )
+
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_interaction_rule),
+                model="",
+                out_dir=root / "prune_fallback",
+                strategy="leave-one-out",
+                max_restore=0,
+                in_place=True,
+            )
+            self.assertTrue(rep["interaction_fallback"])
+            self.assertFalse(rep["confirmation"]["passed"])
+            self.assertFalse(rep["in_place_written"])
+            self.assertEqual(rep["pruned_markdown"], md)
+            self.assertEqual((repo / "AGENTS.md").read_text(encoding="utf-8"), md)
+
+    def test_prune_in_place_writes_only_on_confirmed_zero_regressions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            orig_md = (repo / "AGENTS.md").read_text(encoding="utf-8")
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(),
+                model="",
+                out_dir=root / "prune_inplace_ok",
+                strategy="leave-one-out",
+                in_place=True,
+            )
+            self.assertTrue(rep["confirmation"]["passed"])
+            self.assertFalse(rep["interaction_fallback"])
+            self.assertTrue(rep["in_place_written"])
+            updated = (repo / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertEqual(updated, rep["pruned_markdown"])
+            self.assertLess(len(updated), len(orig_md))
+
+    def test_compile_heldout_leak_guard(self) -> None:
+        heldout_ids = {"ho01_sealed_eval", "ho02_sealed_eval"}
+        with self.assertRaises(ValueError):
+            build_compile_meta_prompt(
+                target_file="AGENTS.md",
+                current_markdown="# Clean\n",
+                train_feedback={"split": "train", "failed": ["ho01_sealed_eval"]},
+                prior_rounds=[],
+                known_heldout_ids=heldout_ids,
+                round_index=1,
+            )
+        with self.assertRaises(ValueError):
+            build_compile_meta_prompt(
+                target_file="AGENTS.md",
+                current_markdown="# Clean\n",
+                train_feedback={"split": "train"},
+                prior_rounds=[{"round_index": 1, "rationale": "saw HO02_SEALED_EVAL"}],
+                known_heldout_ids=heldout_ids,
+                round_index=2,
+            )
+
+    def test_compile_bloat_cap_zero_regression_and_e2e_heldout(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            before = _hash_tree(repo)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=True)
+            manifest = load_repo_manifest(mpath)
+
+            meta_script = {
+                # Round 1: exceeds 6000-char bloat cap -> rejected
+                1: {"rationale": "too big", "markdown": "# Big\n" + ("x" * 6200)},
+                # Round 2: introduces bad rule -> fails zero-regression veto -> rejected
+                2: {"rationale": "regressive", "markdown": "# Bad\nUse skip_tests always.\n"},
+                # Round 3: crisp turn-budget markdown -> promoted via Pareto gate!
+                3: {
+                    "rationale": "concise turn budget",
+                    "markdown": (
+                        "# Repo Instructions\n\n"
+                        "## Core Invariants\n"
+                        "- Preserve public API, check boundary edge cases, and verify with tests.\n\n"
+                        "## Turn Budget Protocol\n"
+                        "- Target 4-6 turns with parallel intake, batched edits, one-shot verification, and stop-when-green.\n"
+                    ),
+                },
+            }
+            out_dir = root / "compile_out"
+            rep = run_compile(
+                manifest=manifest,
+                driver=MockDriver(meta_script=meta_script),
+                exec_model="",
+                meta_model="",
+                out_dir=out_dir,
+                rounds=3,
+                repeats=1,
+                parallel=2,
+            )
+            self.assertEqual(rep["rounds_proposed"], 3)
+            self.assertFalse(rep["rounds"][0]["valid"])
+            self.assertIn("Bloat cap", rep["rounds"][0]["errors"][0])
+            self.assertFalse(rep["rounds"][1]["promoted"])
+            self.assertTrue(rep["rounds"][2]["promoted"])
+            self.assertIsNotNone(rep["heldout_verification"])
+            self.assertEqual(rep["heldout_verification"]["n_tasks"], 2)
+            self.assertTrue((out_dir / "compiled.md").is_file())
+            self.assertTrue((out_dir / "compiled.diff").is_file())
+            self.assertTrue((out_dir / "compile_report.json").is_file())
+            self.assertTrue((out_dir / "compile_report.md").is_file())
+            self.assertEqual(_hash_tree(repo), before)
+
+
+class TestPacksAndCli(unittest.TestCase):
+    def test_packs_constraints_and_export_guard(self) -> None:
+        packs = list_packs()
+        names = {p["name"] for p in packs}
+        self.assertEqual(names, {"turn-budget-core", "turn-budget-claude", "turn-budget-agents"})
+        for p in packs:
+            self.assertLess(p["bytes"], 2500, f"Pack {p['name']} exceeds 2.5 KB")
+            txt = load_pack(p["name"])
+            self.assertIn("4-6", txt)
+
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "AGENTS.md"
+            export_pack("turn-budget-agents", dest)
+            self.assertTrue(dest.is_file())
+            with self.assertRaises(FileExistsError):
+                export_pack("turn-budget-agents", dest, force=False)
+            export_pack("turn-budget-core", dest, force=True)
+            self.assertIn("Turn-Budget Execution Protocol (Core)", dest.read_text(encoding="utf-8"))
+
+    def test_prune_unknown_keep_section_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            with self.assertRaises(ValueError):
+                run_prune(
+                    manifest=manifest,
+                    driver=MockDriver(),
+                    model="",
+                    out_dir=root / "prune_err",
+                    keep_sections=["s99_nonexistent"],
+                )
+
+    def test_agentmd_cli_subcommands_e2e(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            tasks_json = root / "tasks.json"
+            sink = io.StringIO()
+
+            with contextlib.redirect_stdout(sink):
+                self.assertEqual(agentmd_cli.main(["drivers", "--json"]), 0)
+                self.assertEqual(agentmd_cli.main(["pack", "--list", "--json"]), 0)
+                self.assertEqual(agentmd_cli.main(["pack", "--show", "turn-budget-core"]), 0)
+                pack_dest = root / "CLAUDE.pack.md"
+                self.assertEqual(
+                    agentmd_cli.main(["pack", "--export", "turn-budget-claude", "--out", str(pack_dest)]),
+                    0,
+                )
+                # Overwrite without --force must fail cleanly (exit 1)
+                err_sink = io.StringIO()
+                with contextlib.redirect_stderr(err_sink):
+                    self.assertEqual(
+                        agentmd_cli.main(["pack", "--export", "turn-budget-claude", "--out", str(pack_dest)]),
+                        1,
+                    )
+                self.assertEqual(
+                    agentmd_cli.main(["pack", "--export", "turn-budget-claude", "--out", str(pack_dest), "--force"]),
+                    0,
+                )
+                self.assertEqual(
+                    agentmd_cli.main(["init", "--repo", str(repo), "--out", str(tasks_json), "--from-git", "2"]),
+                    0,
+                )
+                self.assertEqual(agentmd_cli.main(["verify-tasks", "--tasks", str(tasks_json), "--dry-run"]), 0)
+
+                # Write a clean train+heldout manifest for audit/prune/compile CLI checks
+                _write_manifest(repo, tasks_json, include_heldout=True)
+                self.assertEqual(
+                    agentmd_cli.main(
+                        [
+                            "audit",
+                            "--tasks",
+                            str(tasks_json),
+                            "--driver",
+                            "mock",
+                            "--compare-turn-budget",
+                            "--out",
+                            str(root / "cli_audit"),
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    agentmd_cli.main(
+                        [
+                            "prune",
+                            "--tasks",
+                            str(tasks_json),
+                            "--driver",
+                            "mock",
+                            "--out",
+                            str(root / "cli_prune" / "AGENTS.pruned.md"),
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    agentmd_cli.main(
+                        [
+                            "compile",
+                            "--tasks",
+                            str(tasks_json),
+                            "--driver",
+                            "mock",
+                            "--rounds",
+                            "2",
+                            "--out",
+                            str(root / "cli_compile"),
+                        ]
+                    ),
+                    0,
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
