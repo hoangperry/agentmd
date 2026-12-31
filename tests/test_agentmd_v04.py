@@ -208,7 +208,7 @@ def _write_manifest(repo: Path, manifest_path: Path, *, include_heldout: bool = 
 
 class TestMultiCliDrivers(unittest.TestCase):
     def test_version_and_backward_compat_exports(self) -> None:
-        self.assertEqual(__version__, "0.5.0")
+        self.assertEqual(__version__, "0.5.1")
         self.assertIs(TaskRunResult, DriverOutput)
         self.assertIs(MetaRunResult, DriverOutput)
         self.assertIsNotNone(Driver)

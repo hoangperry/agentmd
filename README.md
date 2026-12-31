@@ -4,9 +4,11 @@
 
 `Python 3.11+ stdlib only` · `Claude Code · Codex · OpenCode · Gemini CLI · AGY · Custom` · `Read-only on your repo` · `MIT`
 
+**Interactive Showcase:** [**`https://hoang.tech/agentmd/`**](https://hoang.tech/agentmd/) · **Paper v2.0:** [**Preview PDF (Release `v0.5.1`)**](https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-preview.pdf) · [**Overleaf `.zip` Bundle**](https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-overleaf.zip)
+
 ```sh
 # Zero-install, zero-API-key instant lint on any repository (< 0.5s)
-uvx --from git+https://github.com/hoangperry/agentmd agentmd lint .
+uvx --from 'git+https://github.com/hoangperry/agentmd@v0.5.1' agentmd lint .
 ```
 
 ### The 3-Step Funnel: `lint` → `mine` → `audit / prune`
@@ -175,7 +177,7 @@ Pruned: .agentmd/quickstart/prune/AGENTS.pruned.md  |  Diff: .agentmd/quickstart
 2. **The Human Checklist Tax hits all 3 families:** Comparing a curated 6-step engineering checklist against a 2-line seed exposed a **`+9.8%` to `+25.1%` Token Tax** across **6/6** Claude replications (including `+12.2%` at `n=20`, `p_Holm = 0.0036`), a **`+1.9%` to `+34.4%` Latency Tax** across **4/4** Gemini `n=20` tiers driven by `+11.7%` to `+25.7%` higher KV-cache prefix re-reads, and a **Latency + Timeout Tax** on Codex (`-12.5pp` accuracy, `2/8` timeouts, `+14.6%` duration).
 3. **More scaffolding adds hidden cost on 6/6 models:** Lean `session_only` (`2,715` chars) strictly beat the full multi-surface evolved harness `h_r2` (`4,586` chars + wrapper) on tokens across **all 4 Gemini tiers** (`+0.8k` to `+5.5k` tok/task), **Claude Sonnet 5.5** (`+2.86k` / `+7.1%` at `n=20`, `p = 0.0003`; `+5.0k` at `n=8`), and **OpenAI Codex CLI** (`+165.2k` / `+26.8%` gross tokens at `100%` accuracy).
 
-**Read the visual brief:** [**`docs/RESEARCH_SUMMARY.md`**](docs/RESEARCH_SUMMARY.md) *(2-minute developer brief with all 5 vector SVG charts)* · **Full LaTeX manuscript:** [`paper/main.tex`](paper/main.tex) (`v2.0`, 8 tables, 5 figures, Algorithm 1) · [`paper/README.md`](paper/README.md).
+**Interactive showcase:** [**`https://hoang.tech/agentmd/`**](https://hoang.tech/agentmd/) · **Read the visual brief:** [**`docs/RESEARCH_SUMMARY.md`**](docs/RESEARCH_SUMMARY.md) *(2-minute developer brief with all 5 vector SVG charts)* · **Paper v2.0 (`v0.5.1` release assets):** [**Preview PDF**](https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-preview.pdf) · [**Overleaf `.zip`**](https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-overleaf.zip) · **LaTeX source:** [`paper/main.tex`](paper/main.tex) (`v2.0`, 8 tables, 5 figures, Algorithm 1) · [`paper/README.md`](paper/README.md).
 
 ---
 

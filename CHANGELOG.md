@@ -2,6 +2,15 @@
 
 All notable changes to `agentmd` (`agy-rsi-lab`) are documented in this file.
 
+## [0.5.1] - 2027-01-01
+
+### Added
+- **Static GitHub Pages Showcase (`docs/`):** Self-contained, zero-CDN interactive showcase (`docs/index.html`, `docs/styles.css`, `docs/app.js`, `docs/.nojekyll`, and `docs/figures/fig1..5.svg`) featuring 1-click `uvx` quickstart copy, Light/Dark theme persistence, interactive `lint -> mine -> prune` workflow tabs, all 5 Okabe-Ito vector figures, filterable cross-family / cross-runtime benchmark matrix, and `tech-sentiment-radar` real-repo proof.
+- **Release `v0.5.1` Paper v2.0 Asset Links:** Direct download links in `README.md` and `docs/index.html` for the Paper v2.0 Preview PDF (`agentmd-paper-v2.0-preview.pdf`) and Overleaf LaTeX bundle (`agentmd-paper-v2.0-overleaf.zip`), plus the live showcase URL (`https://hoang.tech/agentmd/`).
+
+### Changed
+- Bumped package version from `0.5.0` to `0.5.1` across `pyproject.toml`, `src/rsilab/__init__.py`, and CLI version tests.
+
 ## [0.5.0] - 2026-12-31
 
 ### Added

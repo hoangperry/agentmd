@@ -720,11 +720,11 @@ class TestLinterScoringFormatsAndCLI(unittest.TestCase):
             self.assertEqual(parsed["version"], "2.1.0")
             self.assertTrue(should_fail_lint(lint_repository(repo), "error"))
 
-    def test_cli_version_is_050(self) -> None:
-        self.assertEqual(__version__, "0.5.0")
+    def test_cli_version_is_051(self) -> None:
+        self.assertEqual(__version__, "0.5.1")
         rc, out, _ = _run_cli(["--version"])
         self.assertEqual(rc, 0)
-        self.assertIn("0.5.0", out)
+        self.assertIn("0.5.1", out)
 
     def test_lint_cli_repeatable_file_and_json_markdown_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as td:
