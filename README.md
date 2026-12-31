@@ -1,8 +1,54 @@
 # `agentmd`
 
-**Stop guessing what goes into `AGENTS.md` and `CLAUDE.md`. Measure the bloat. Cut the dead weight. Prove zero regressions.**
+**Stop guessing what goes into `AGENTS.md` and `CLAUDE.md`. Lint in 0.1s. Mine real git tasks. Cut the dead weight. Prove zero regressions.**
 
 `Python 3.11+ stdlib only` · `Claude Code · Codex · OpenCode · Gemini CLI · AGY · Custom` · `Read-only on your repo` · `MIT`
+
+```sh
+# Zero-install, zero-API-key instant lint on any repository (< 0.5s)
+uvx --from git+https://github.com/hoangperry/agentmd agentmd lint .
+```
+
+### The 3-Step Funnel: `lint` → `mine` → `audit / prune`
+
+1. **`agentmd lint .` (`0.1s`, `$0`):** Instant static check across `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*.mdc`, and `.github/copilot-instructions.md` (`AMD001..AMD008`, `text|markdown|json|sarif` output).
+2. **`agentmd mine --repo .` (`~15s`, `$0`):** Automatically extracts real bugfix commits from git history, splits test-only patches onto `<sha>~1`, verifies dual invariants (`<sha>~1 + test.patch` FAILS, `<sha>` PASSES), and writes a ready-to-run `tasks.json`.
+3. **`agentmd audit` / `agentmd prune`:** Measures real Checklist Tax against a 2-line seed baseline and causally prunes dead-weight sections behind a Zero-Regression confirmation gate.
+
+Captured `agentmd lint .` and `agentmd mine` terminal output:
+
+```text
+agentmd lint | 1 file · 1,002 chars (~250 tok) | 7.0ms
+Health: 75/100 (C)  ███████████████░░░░░  Tax Risk: HIGH
+
+  Sections (examples/quickstart/AGENTS.md · 1,002 chars)
+    s02_exhaustive_pre_edit_audit_  ████████████████    506 chars
+    s01_core_invariants             ████████░░░░░░░░    265 chars
+    s03_misc_notes                  ██████░░░░░░░░░░    199 chars
+
+  Findings (5: 0 error, 3 warning, 2 info)
+    examples/quickstart/AGENTS.md
+      L9    [WARN ] AMD002 (checklist-tax)  Exhaustive checklist directive 'every file in the directory' risks +10-34% Checklist Tax.
+      L10   [WARN ] AMD002 (checklist-tax)  Exhaustive checklist directive 'line by line' risks +10-34% Checklist Tax.
+      L13   [WARN ] AMD002 (checklist-tax)  Exhaustive checklist directive 'Double-check every comment' risks +10-34% Checklist Tax.
+      L1    [INFO ] AMD007 (missing-turn-budget)  Non-trivial file (1,002 chars) lacks turn-budget, batched-edit, or stop-when-green guardrails.
+      L16   [INFO ] AMD003 (generic-boilerplate)  Generic LLM-known filler directive 'Keep code clean, readable, well-structured, and maintainable' adds prompt tokens without repo-specific value.
+
+Next: run `agentmd mine --repo .` to build verified regression tasks, then `agentmd prune` to cut bloat & Checklist Tax.
+```
+
+```text
+agentmd mine | tech-sentiment-radar | verified | 1.66s
+Result: 1 task(s) accepted (1 train / 0 heldout) from 10 commits scanned (1 evaluated).
+  Rejections: no_parent=1, no_source_changes=5, too_many_source_files=3
+
+  Task ID                            Split    Commit    Subject
+  ------------------------------------------------------------------------------
+  m01_ad1807f_polish_dashboard_uncli train    ad1807f   polish(dashboard): unclip KPI footers, ...
+
+Manifest: .agentmd/mined/tasks.json  |  Report: .agentmd/mined/mine_report.md
+Next: agentmd audit --tasks .agentmd/mined/tasks.json --driver mock --compare-turn-budget
+```
 
 ---
 
@@ -108,6 +154,8 @@ Pruned: .agentmd/quickstart/prune/AGENTS.pruned.md  |  Diff: .agentmd/quickstart
 
 | Command | What It Does | Example |
 | --- | --- | --- |
+| `lint` | Zero-cost static linter (`AMD001..AMD008`, `text\|markdown\|json\|sarif`) | `agentmd lint . --format sarif --fail-on warning` |
+| `mine` | Mine dual-invariant verified regression tasks from real git commits | `agentmd mine --repo . --limit 6 --out .agentmd/mined` |
 | `drivers` | Detect installed agent CLIs and availability | `agentmd drivers` |
 | `init` | Scaffold `.agentmd/tasks.json` from your repo & git history | `agentmd init --repo . --from-git 3` |
 | `audit` | Measure Checklist Tax vs 2-line `seed` (+ optional `turn-budget` pack) | `agentmd audit --tasks .agentmd/tasks.json --driver codex --compare-turn-budget` |
@@ -228,8 +276,8 @@ See [`paper/README.md`](paper/README.md) for compiling `paper/main.tex` to PDF o
 
 ---
 
-## Contributing & License
+## Contributing, Changelog & License
 
-Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md) for engineering invariants and verification checks.
+Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md) for engineering invariants and verification checks, and [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 
 MIT License — see [`LICENSE`](LICENSE).

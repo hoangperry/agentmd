@@ -13,6 +13,11 @@ from rsilab.cli_drivers import DRIVER_NAMES, detect_drivers, get_driver
 from rsilab.drivers import DEFAULT_EXEC_MODEL, DEFAULT_META_MODEL
 from rsilab.evolver import validate_parallel
 from rsilab.harness import MAX_PROMPT_CHARS
+from rsilab.linter import (
+    lint_repository,
+    render_lint_output,
+    should_fail_lint,
+)
 from rsilab.md_pruner import (
     EFFICIENCY_KEEP_THRESHOLD_PCT,
     export_pack,
@@ -29,6 +34,10 @@ from rsilab.repo_tasks import (
     init_repo_manifest,
     load_repo_manifest,
     verify_repo_manifest,
+)
+from rsilab.task_miner import (
+    format_mine_terminal,
+    mine_repo_tasks,
 )
 
 
@@ -101,6 +110,48 @@ def _add_driver_args(parser: argparse.ArgumentParser) -> None:
         default=True,
         help="Run Claude driver with --safe-mode to avoid host ~/.claude leakage (default: enabled; use --no-safe-mode to disable).",
     )
+
+
+def _cmd_lint(args: argparse.Namespace) -> int:
+    repo_path = _resolve_path(args.path)
+    report = lint_repository(repo_path, files=args.file or None)
+    rendered = render_lint_output(report, args.format)
+    if args.out:
+        out_path = _resolve_path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered, encoding="utf-8")
+        s = report["summary"]
+        print(
+            f"Wrote {args.format} lint report -> {out_path} "
+            f"(score={s['score']}/100 ({s['grade']}), findings={s['counts']['total']})"
+        )
+    else:
+        print(rendered, end="" if rendered.endswith("\n") else "\n")
+    return 1 if should_fail_lint(report, args.fail_on) else 0
+
+
+def _cmd_mine(args: argparse.Namespace) -> int:
+    repo_path = _resolve_path(args.repo)
+    out_dir = _resolve_path(args.out) if args.out else (Path.cwd() / ".agentmd" / "mined").resolve()
+    report = mine_repo_tasks(
+        repo_path=repo_path,
+        out_dir=out_dir,
+        limit=args.limit,
+        scan_commits=args.scan_commits,
+        max_source_files=args.max_source_files,
+        max_diff_lines=args.max_diff_lines,
+        bugfix_only=args.bugfix_only,
+        verify=not args.no_verify,
+        verify_cmd_template=args.verify_cmd,
+        split_ratio=args.split_ratio,
+        include_file_hints=not args.no_file_hints,
+        timeout_seconds=args.timeout,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(format_mine_terminal(report))
+    return 0
 
 
 def _cmd_drivers(args: argparse.Namespace) -> int:
@@ -303,6 +354,52 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"agentmd {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    # lint
+    p_lint = sub.add_parser(
+        "lint",
+        help="Zero-cost instant static linter for AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules & Copilot instructions.",
+    )
+    p_lint.add_argument("path", nargs="?", default=".", help="Repository path to lint (default: .).")
+    p_lint.add_argument("--file", action="append", default=[], help="Explicit instruction file to lint (repeatable).")
+    p_lint.add_argument(
+        "--format",
+        choices=("text", "markdown", "json", "sarif"),
+        default="text",
+        help="Output format (default: text).",
+    )
+    p_lint.add_argument(
+        "--fail-on",
+        choices=("none", "warning", "error"),
+        default="none",
+        help="Exit 1 when findings reach this severity threshold (default: none).",
+    )
+    p_lint.add_argument("--out", default=None, help="Write formatted lint output to file.")
+    p_lint.set_defaults(func=_cmd_lint)
+
+    # mine
+    p_mine = sub.add_parser(
+        "mine",
+        help="Mine verified real-git regression tasks (dual-invariant checked) into a ready-to-run tasks.json.",
+    )
+    p_mine.add_argument("--repo", default=".", help="Target git repository (read-only; default: .).")
+    p_mine.add_argument("--out", default=None, help="Output directory for tasks.json, patches/, and mine_report.* (default: .agentmd/mined).")
+    p_mine.add_argument("--limit", type=int, default=6, help="Maximum accepted tasks to mine (default: 6).")
+    p_mine.add_argument("--scan-commits", type=int, default=50, help="Number of recent non-merge commits to scan (default: 50).")
+    p_mine.add_argument("--max-source-files", type=int, default=6, help="Maximum changed source files per commit (default: 6).")
+    p_mine.add_argument("--max-diff-lines", type=int, default=300, help="Maximum source+test diff lines per commit (default: 300).")
+    p_mine.add_argument("--bugfix-only", action="store_true", default=False, help="Restrict candidates strictly to bugfix-like commit subjects.")
+    p_mine.add_argument("--no-verify", action="store_true", default=False, help="Skip dual-invariant git execution verification.")
+    p_mine.add_argument(
+        "--verify-cmd",
+        default=None,
+        help="Custom verify command template (split via shlex.split, shell=False; supports {test_files}).",
+    )
+    p_mine.add_argument("--split-ratio", type=float, default=0.5, help="Fraction of tasks assigned to train split (default: 0.5).")
+    p_mine.add_argument("--no-file-hints", action="store_true", default=False, help="Omit changed source-file hints from generated prompts.")
+    p_mine.add_argument("--timeout", type=int, default=60, help="Per-verification timeout in seconds (default: 60).")
+    p_mine.add_argument("--json", action="store_true", default=False, help="Emit mine report JSON to stdout.")
+    p_mine.set_defaults(func=_cmd_mine)
 
     # drivers
     p_drivers = sub.add_parser("drivers", help="Detect installed CLI drivers and their availability.")

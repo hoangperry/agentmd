@@ -43,6 +43,23 @@ _COPY_EXCLUDE_DIRS: frozenset[str] = frozenset(
 _COPY_EXCLUDE_REL_PREFIXES: tuple[str, ...] = (".agentmd/runs",)
 
 
+_DISALLOWED_ENV_KEYS: frozenset[str] = frozenset(
+    {
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "DYLD_INSERT_LIBRARIES",
+        "DYLD_LIBRARY_PATH",
+        "DYLD_FRAMEWORK_PATH",
+        "BASH_ENV",
+        "ENV",
+        "ZDOTDIR",
+        "PROMPT_COMMAND",
+        "IFS",
+    }
+)
+_ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
 @dataclass(frozen=True)
 class RepoTask:
     """Single BYO verification task targeting a real repository."""
@@ -57,9 +74,13 @@ class RepoTask:
     base_ref: str | None = None
     patch_file: str | None = None
     setup_cmd: list[str] | None = None
+    env: dict[str, str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+RepoTaskSpec = RepoTask
 
 
 @dataclass(frozen=True)
@@ -74,6 +95,7 @@ class RepoManifest:
     peer_files_to_strip: list[str]
     setup_cmd: list[str] | None
     tasks: list[RepoTask]
+    env: dict[str, str] | None = None
 
     def tasks_for_split(self, split: str = "all") -> list[RepoTask]:
         if split == "all":
@@ -150,6 +172,46 @@ def _validate_cmd_list(cmd: Any, *, label: str, required: bool = False) -> list[
     return list(cmd)
 
 
+def _validate_env_dict(raw_env: Any, *, label: str) -> dict[str, str] | None:
+    """Validate optional manifest/task env mapping with strict string & loader-override checks."""
+    if raw_env is None:
+        return None
+    if not isinstance(raw_env, dict):
+        raise ValueError(f"{label} must be an object mapping environment variable names to string values")
+    cleaned: dict[str, str] = {}
+    for k, v in raw_env.items():
+        if not isinstance(k, str) or not _ENV_NAME_RE.fullmatch(k):
+            raise ValueError(f"{label} has invalid env var name: {k!r}")
+        if k.upper() in _DISALLOWED_ENV_KEYS:
+            raise ValueError(f"{label} disallows security-sensitive env override: {k!r}")
+        if not isinstance(v, str) or "\x00" in v:
+            raise ValueError(f"{label}[{k!r}] must be a string without NUL bytes")
+        cleaned[k] = v
+    return cleaned
+
+
+def _merge_task_env(
+    manifest_env: dict[str, str] | None,
+    task_env: dict[str, str] | None,
+) -> dict[str, str] | None:
+    if not manifest_env and not task_env:
+        return None
+    merged: dict[str, str] = {}
+    if manifest_env:
+        merged.update(manifest_env)
+    if task_env:
+        merged.update(task_env)
+    return merged
+
+
+def _build_subprocess_env(env_overrides: dict[str, str] | None) -> dict[str, str] | None:
+    if not env_overrides:
+        return None
+    full_env = os.environ.copy()
+    full_env.update(env_overrides)
+    return full_env
+
+
 def load_repo_manifest(tasks_path: Path) -> RepoManifest:
     """Load and strictly validate a Schema 1.0 `.agentmd/tasks.json` manifest."""
     mpath = tasks_path.resolve()
@@ -200,6 +262,7 @@ def load_repo_manifest(tasks_path: Path) -> RepoManifest:
         peers = [p for p in peers if p != target_rel]
 
     setup_cmd = _validate_cmd_list(raw.get("setup_cmd"), label="setup_cmd", required=False)
+    manifest_env = _validate_env_dict(raw.get("env"), label="env")
 
     raw_tasks = raw.get("tasks")
     if not isinstance(raw_tasks, list) or not raw_tasks:
@@ -282,6 +345,10 @@ def load_repo_manifest(tasks_path: Path) -> RepoManifest:
             label=f"tasks[{tid}].setup_cmd",
             required=False,
         )
+        t_env = _validate_env_dict(
+            item.get("env"),
+            label=f"tasks[{tid}].env",
+        )
 
         tasks.append(
             RepoTask(
@@ -295,6 +362,7 @@ def load_repo_manifest(tasks_path: Path) -> RepoManifest:
                 base_ref=t_base_ref,
                 patch_file=t_patch,
                 setup_cmd=t_setup,
+                env=t_env,
             )
         )
 
@@ -307,6 +375,7 @@ def load_repo_manifest(tasks_path: Path) -> RepoManifest:
         peer_files_to_strip=peers,
         setup_cmd=setup_cmd,
         tasks=tasks,
+        env=manifest_env,
     )
 
 
@@ -713,10 +782,12 @@ def materialize_repo_workspace(
 
     # Run optional setup_cmd inside temp copy.
     setup_cmd = task.setup_cmd if task.setup_cmd is not None else manifest.setup_cmd
+    merged_env = _merge_task_env(manifest.env, task.env)
     if run_setup and setup_cmd:
         proc = subprocess.run(
             setup_cmd,
             cwd=str(dest_dir),
+            env=_build_subprocess_env(merged_env),
             capture_output=True,
             text=True,
             timeout=max(30, task.timeout_seconds),
@@ -741,6 +812,8 @@ def run_verify_cmd(
     workspace_dir: Path,
     *,
     timeout_sec: int = 120,
+    env: dict[str, str] | None = None,
+    max_detail_chars: int = 320,
 ) -> dict[str, Any]:
     """Execute external verify_cmd with shell=False and enforced timeout."""
     started = time.monotonic()
@@ -748,6 +821,7 @@ def run_verify_cmd(
         proc = subprocess.run(
             verify_cmd,
             cwd=str(workspace_dir),
+            env=_build_subprocess_env(env),
             capture_output=True,
             text=True,
             timeout=timeout_sec,
@@ -775,7 +849,7 @@ def run_verify_cmd(
     excerpt = ""
     if not passed:
         combined = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
-        excerpt = combined[-320:] if len(combined) > 320 else combined
+        excerpt = combined[-max_detail_chars:] if len(combined) > max_detail_chars else combined
     return {
         "passed": passed,
         "exit_code": proc.returncode,
@@ -860,12 +934,13 @@ def evaluate_repo_task(
             target_file=manifest.target_file,
             candidate_markdown=candidate_markdown,
         )
+        merged_env = _merge_task_env(manifest.env, task.env)
         driver_out = driver.run_task(
             workspace_dir=ws,
             prompt=prompt,
             model=model,
             timeout_sec=timeout_sec,
-            env={},
+            env=dict(merged_env) if merged_env else {},
             task_id=task.id,
             harness=harness,
         )
@@ -906,7 +981,12 @@ def evaluate_repo_task(
             error_cluster = str(grade.get("error_cluster") or ("" if passed else "spec_edge_case"))
             error_excerpt = str(grade.get("details") or "")
         else:
-            v = run_verify_cmd(task.verify_cmd, ws, timeout_sec=timeout_sec)
+            v = run_verify_cmd(
+                task.verify_cmd,
+                ws,
+                timeout_sec=timeout_sec,
+                env=merged_env,
+            )
             passed = bool(v["passed"])
             assertions_passed = 1 if passed else 0
             assertions_total = 1
@@ -1283,6 +1363,7 @@ def verify_repo_manifest(
                         task.verify_cmd,
                         ws,
                         timeout_sec=task.timeout_seconds,
+                        env=_merge_task_env(manifest.env, task.env),
                     )
                     ok = bool(res["passed"])
                     if not ok:

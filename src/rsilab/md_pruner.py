@@ -989,13 +989,14 @@ def run_audit(
         raise ValueError(f"No tasks found for split '{split}' in {manifest.manifest_path}")
     task_ids = [t.id for t in tasks]
 
+    target_file_exists = True
     if current_markdown is None:
         target_path = manifest.repo_path / Path(*PurePosixPath(manifest.target_file).parts)
-        if not target_path.is_file():
-            raise FileNotFoundError(
-                f"Target instruction file '{manifest.target_file}' not found in {manifest.repo_path}"
-            )
-        current_markdown = target_path.read_text(encoding="utf-8")
+        if target_path.is_file():
+            current_markdown = target_path.read_text(encoding="utf-8")
+        else:
+            target_file_exists = False
+            current_markdown = seed_markdown
 
     out_path = out_dir.resolve()
     out_path.mkdir(parents=True, exist_ok=True)
@@ -1054,6 +1055,7 @@ def run_audit(
     report: dict[str, Any] = {
         "created_at": datetime.now(timezone.utc).isoformat(),
         "target_file": manifest.target_file,
+        "target_file_exists": target_file_exists,
         "driver": driver.name,
         "model": model,
         "split": split,
