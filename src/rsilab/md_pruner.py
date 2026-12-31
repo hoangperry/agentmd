@@ -44,6 +44,7 @@ ACCURACY_REGRESSION_PP = -2.0
 TAX_THRESHOLD_PCT = 10.0
 EFFICIENCY_WIN_PCT = -10.0
 PRUNE_TAX_SAVINGS_PCT = 5.0
+EFFICIENCY_KEEP_THRESHOLD_PCT = 20.0
 
 _FENCE_OPEN_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 _HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)\s*$")
@@ -740,6 +741,7 @@ def _unified_diff_markdown(old_md: str, new_md: str, label: str) -> str:
 def render_prune_markdown(report: dict[str, Any]) -> str:
     """Render causal pruning report as Markdown."""
     conf = report["confirmation"]
+    eff_thresh = float(report.get("efficiency_keep_threshold_pct", EFFICIENCY_KEEP_THRESHOLD_PCT))
     lines = [
         f"# agentmd Causal Prune Report: `{report['target_file']}`",
         "",
@@ -747,6 +749,7 @@ def render_prune_markdown(report: dict[str, Any]) -> str:
         f"- **Created:** `{report['created_at']}`",
         f"- **Strategy:** `{report['strategy']}` | **Driver:** `{report['driver']}` | **Model:** `{report['model'] or '(default)'}`",
         f"- **Tasks:** `{report['n_tasks']}` (`split={report['split']}`) | **Repeats:** `{report['repeats']}`",
+        f"- **Efficiency Keep Threshold:** `+{eff_thresh:.1f}%`",
         f"- **Chars:** `{report['original_chars']:,}` -> `{report['final_chars']:,}` (`{report['char_reduction_pct']:+.1f}%`)",
         f"- **Confirmation Pass:** `{'PASS' if conf['passed'] else 'FALLBACK_TO_FULL'}` (interaction_fallback=`{report['interaction_fallback']}`, restores=`{len(report['restore_history'])}`)",
         f"- **In-Place Applied:** `{report['in_place_written']}`",
@@ -771,17 +774,35 @@ def render_prune_markdown(report: dict[str, Any]) -> str:
     if report["restore_history"]:
         lines.extend(["", "## Greedy Interaction Restore History", ""])
         for step in report["restore_history"]:
+            eff_note = (
+                f", efficiency_regressed=`{step['efficiency_regressed']}`"
+                if "efficiency_regressed" in step
+                else ""
+            )
             lines.append(
                 f"- **Restore #{step['iteration']}:** restored `{step['restored_slug']}` -> "
-                f"mean `{step['mean_score'] * 100:.1f}%`, regressed `{step['regressed_tasks'] or 'none'}`"
+                f"mean `{step['mean_score'] * 100:.1f}%`, regressed `{step['regressed_tasks'] or 'none'}`{eff_note}"
             )
 
+    tok_delta_s = (
+        f"{conf['token_delta_pct']:+.1f}%"
+        if conf.get("token_delta_pct") is not None
+        else "n/a"
+    )
+    dur_delta_s = (
+        f"{conf['duration_delta_pct']:+.1f}%"
+        if conf.get("duration_delta_pct") is not None
+        else "n/a"
+    )
+    eff_reg = bool(conf.get("efficiency_regressed", False))
+    eff_reason = str(conf.get("efficiency_reason") or "none")
     lines.extend(
         [
             "",
             "## Confirmation Pass vs Full",
             f"- **Full Mean:** `{report['full_baseline']['mean_score'] * 100:.1f}%` | **Final Mean:** `{conf['mean_score'] * 100:.1f}%`",
             f"- **Regressed Tasks:** `{', '.join(conf['regressed_tasks']) or 'none'}`",
+            f"- **Efficiency Delta vs Full:** tokens `{tok_delta_s}`, duration `{dur_delta_s}` | **Efficiency Regressed:** `{eff_reg}` (`{eff_reason}`)",
             "",
         ]
     )
@@ -791,15 +812,19 @@ def render_prune_markdown(report: dict[str, Any]) -> str:
 def format_prune_terminal(report: dict[str, Any]) -> str:
     """Render concise terminal summary for `agentmd prune`."""
     conf = report["confirmation"]
-    kept_n = sum(1 for s in report["sections"] if s["final_status"] == "kept")
+    kept_n = sum(1 for s in report["sections"] if s["final_status"] in {"kept", "restored"})
     pruned_n = sum(1 for s in report["sections"] if s["final_status"] == "pruned")
+    eff_note = (
+        f", efficiency_regressed={conf.get('efficiency_regressed', False)}"
+        + (f" ({conf['efficiency_reason']})" if conf.get("efficiency_reason") else "")
+    )
     return (
         f"agentmd prune ({report['strategy']}) | {report['target_file']} | "
         f"sections kept={kept_n}, pruned={pruned_n} | chars {report['original_chars']} -> {report['final_chars']} ({report['char_reduction_pct']:+.1f}%)\n"
         f"  confirmation: {'PASS' if conf['passed'] else 'FALLBACK'} "
         f"(full={report['full_baseline']['mean_score'] * 100:.1f}%, final={conf['mean_score'] * 100:.1f}%, "
         f"restores={len(report['restore_history'])}, interaction_fallback={report['interaction_fallback']}, "
-        f"in_place_written={report['in_place_written']})"
+        f"in_place_written={report['in_place_written']}{eff_note})"
     )
 
 
@@ -812,6 +837,7 @@ def run_prune(
     strategy: str = "leave-one-out",
     keep_sections: Sequence[str] = (),
     max_restore: int = 2,
+    efficiency_keep_threshold_pct: float = EFFICIENCY_KEEP_THRESHOLD_PCT,
     in_place: bool = False,
     out_md_path: Path | None = None,
     split: str = "train",
@@ -821,11 +847,13 @@ def run_prune(
     source_markdown: str | None = None,
     source_file_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Run causal section pruning with mandatory Zero-Regression confirmation and greedy restore."""
+    """Run causal section pruning with mandatory Zero-Regression & efficiency parity confirmation."""
     if strategy not in {"leave-one-out", "single-section"}:
         raise ValueError(f"Invalid prune strategy '{strategy}'; expected 'leave-one-out' or 'single-section'")
     if max_restore < 0:
         raise ValueError("max_restore must be >= 0")
+    if efficiency_keep_threshold_pct <= 0.0:
+        raise ValueError("efficiency_keep_threshold_pct must be > 0")
 
     tasks = manifest.tasks_for_split(split)
     if not tasks:
@@ -955,8 +983,16 @@ def run_prune(
                 else 0.0
             )
 
+            tok_degradation_pct = (-tok_savings_pct) if tok_savings_pct is not None else None
+            dur_degradation_pct = round(-dur_savings_pct, 2)
+
             if regressed or acc_effect_pp > 0.0:
                 label = "KEEP_CRITICAL"
+            elif acc_effect_pp >= 0.0 and (
+                (tok_degradation_pct is not None and tok_degradation_pct >= efficiency_keep_threshold_pct)
+                or dur_degradation_pct >= efficiency_keep_threshold_pct
+            ):
+                label = "KEEP_EFFICIENCY"
             elif (
                 (tok_savings_pct is not None and tok_savings_pct >= PRUNE_TAX_SAVINGS_PCT)
                 or dur_savings_pct >= PRUNE_TAX_SAVINGS_PCT
@@ -974,8 +1010,8 @@ def run_prune(
                 "classification": label,
                 "final_status": "kept" if label.startswith("KEEP_") else "pruned",
                 "accuracy_effect_pp": acc_effect_pp,
-                "token_effect_pct": (-tok_savings_pct if tok_savings_pct is not None else None),
-                "duration_effect_pct": round(-dur_savings_pct, 2),
+                "token_effect_pct": tok_degradation_pct,
+                "duration_effect_pct": dur_degradation_pct,
                 "removal_token_savings_pct": tok_savings_pct,
                 "removal_duration_savings_pct": dur_savings_pct,
                 "regressed_tasks": regressed,
@@ -1006,12 +1042,13 @@ def run_prune(
                 s_summary["total_duration_seconds"], seed_summary["total_duration_seconds"]
             )
 
-            if (
-                acc_lift_pp > 0.0
-                or (tok_overhead_pct is not None and tok_overhead_pct <= EFFICIENCY_WIN_PCT)
-                or dur_overhead_pct <= EFFICIENCY_WIN_PCT
-            ):
+            if acc_lift_pp > 0.0:
                 label = "KEEP_CRITICAL"
+            elif acc_lift_pp >= 0.0 and (
+                (tok_overhead_pct is not None and tok_overhead_pct <= -efficiency_keep_threshold_pct)
+                or dur_overhead_pct <= -efficiency_keep_threshold_pct
+            ):
+                label = "KEEP_EFFICIENCY"
             elif (
                 (tok_overhead_pct is not None and tok_overhead_pct >= PRUNE_TAX_SAVINGS_PCT)
                 or dur_overhead_pct >= PRUNE_TAX_SAVINGS_PCT
@@ -1064,9 +1101,42 @@ def run_prune(
         summ = _summarize_variant(tag, md_text, res, task_ids)
         scores = summ["per_task_scores"]
         regressed = sorted(tid for tid in full_passing if scores.get(tid, 0.0) < 1.0)
-        passed_gate = (len(regressed) == 0) and (summ["mean_score"] >= full_summary["mean_score"])
+        acc_passed = (len(regressed) == 0) and (summ["mean_score"] >= full_summary["mean_score"])
+
+        both_tok = bool(full_summary["tokens_available"] and summ["tokens_available"])
+        tok_delta_pct = (
+            _pct_delta(float(summ["total_tokens"]), float(full_summary["total_tokens"]))
+            if both_tok and full_summary["total_tokens"] and summ["total_tokens"] is not None
+            else None
+        )
+        dur_delta_pct = _pct_delta(
+            summ["total_duration_seconds"],
+            full_summary["total_duration_seconds"],
+        )
+        tok_eff_regressed = (
+            tok_delta_pct is not None and tok_delta_pct >= efficiency_keep_threshold_pct
+        )
+        dur_eff_regressed = dur_delta_pct >= efficiency_keep_threshold_pct
+        efficiency_regressed = tok_eff_regressed or dur_eff_regressed
+        eff_reasons: list[str] = []
+        if tok_eff_regressed and tok_delta_pct is not None:
+            eff_reasons.append(
+                f"tokens degraded {tok_delta_pct:+.1f}% >= +{efficiency_keep_threshold_pct:.1f}%"
+            )
+        if dur_eff_regressed:
+            eff_reasons.append(
+                f"duration degraded {dur_delta_pct:+.1f}% >= +{efficiency_keep_threshold_pct:.1f}%"
+            )
+        efficiency_reason = "; ".join(eff_reasons)
+        passed_gate = acc_passed and (not efficiency_regressed)
+
         return {
             "passed": passed_gate,
+            "accuracy_passed": acc_passed,
+            "efficiency_regressed": efficiency_regressed,
+            "efficiency_reason": efficiency_reason,
+            "token_delta_pct": tok_delta_pct,
+            "duration_delta_pct": dur_delta_pct,
             "mean_score": summ["mean_score"],
             "total_tokens": summ["total_tokens"],
             "total_duration_seconds": summ["total_duration_seconds"],
@@ -1081,20 +1151,38 @@ def run_prune(
 
     # 4. Greedy interaction restore loop (up to max_restore iterations)
     remaining_dropped = list(dropped_records)
-    # Prioritize restoring highest accuracy/efficiency contributors (and PRUNE_DEAD_WEIGHT before PRUNE_TAX).
-    remaining_dropped.sort(
-        key=lambda r: (
-            0 if r["classification"] == "PRUNE_DEAD_WEIGHT" else 1,
-            -float(r.get("accuracy_effect_pp", 0.0)),
-            float(r.get("removal_token_savings_pct") or 0.0),
-            float(r.get("removal_duration_savings_pct") or 0.0),
-            r["slug"],
-        )
-    )
+
+    def _efficiency_loss_score(rec: dict[str, Any]) -> float:
+        if strategy == "leave-one-out":
+            tok_loss = float(rec.get("token_effect_pct") or 0.0)
+            dur_loss = float(rec.get("duration_effect_pct") or 0.0)
+        else:
+            tok_loss = -float(rec.get("token_effect_pct") or 0.0)
+            dur_loss = -float(rec.get("duration_effect_pct") or 0.0)
+        return max(tok_loss, dur_loss)
 
     restore_iter = 0
     while (not confirmation["passed"]) and remaining_dropped and restore_iter < max_restore:
         restore_iter += 1
+        if confirmation["accuracy_passed"] and confirmation["efficiency_regressed"]:
+            # Efficiency-parity failure: restore section with largest efficiency loss first.
+            remaining_dropped.sort(
+                key=lambda r: (
+                    -_efficiency_loss_score(r),
+                    0 if r["classification"] == "PRUNE_DEAD_WEIGHT" else 1,
+                    r["slug"],
+                )
+            )
+        else:
+            # Accuracy regression: prioritize PRUNE_DEAD_WEIGHT, accuracy effect, then efficiency loss.
+            remaining_dropped.sort(
+                key=lambda r: (
+                    0 if r["classification"] == "PRUNE_DEAD_WEIGHT" else 1,
+                    -float(r.get("accuracy_effect_pp", 0.0)),
+                    -_efficiency_loss_score(r),
+                    r["slug"],
+                )
+            )
         to_restore = remaining_dropped.pop(0)
         kept_slugs.add(to_restore["slug"])
         to_restore["final_status"] = "restored"
@@ -1107,11 +1195,13 @@ def run_prune(
                 "passed": confirmation["passed"],
                 "mean_score": confirmation["mean_score"],
                 "regressed_tasks": confirmation["regressed_tasks"],
+                "efficiency_regressed": confirmation["efficiency_regressed"],
+                "efficiency_reason": confirmation["efficiency_reason"],
             }
         )
 
     if not confirmation["passed"]:
-        # Zero-Regression Veto fallback: revert cleanly to full source Markdown.
+        # Zero-Regression / Efficiency Parity Veto fallback: revert cleanly to full source Markdown.
         interaction_fallback = True
         pruned_md = source_markdown
         kept_slugs = {s.slug for s in sections}
@@ -1138,6 +1228,7 @@ def run_prune(
         and confirmation["passed"]
         and (not interaction_fallback)
         and len(confirmation["regressed_tasks"]) == 0
+        and (not confirmation["efficiency_regressed"])
     ):
         resolved_source_path.write_text(pruned_md, encoding="utf-8")
         in_place_written = True
@@ -1158,6 +1249,9 @@ def run_prune(
         "repeats": repeats,
         "parallel": parallel,
         "max_restore": max_restore,
+        "efficiency_keep_threshold_pct": efficiency_keep_threshold_pct,
+        "efficiency_regressed": confirmation["efficiency_regressed"],
+        "efficiency_reason": confirmation["efficiency_reason"],
         "original_chars": orig_chars,
         "final_chars": final_chars,
         "char_reduction_pct": char_red_pct,

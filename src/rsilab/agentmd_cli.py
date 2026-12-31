@@ -14,6 +14,7 @@ from rsilab.drivers import DEFAULT_EXEC_MODEL, DEFAULT_META_MODEL
 from rsilab.evolver import validate_parallel
 from rsilab.harness import MAX_PROMPT_CHARS
 from rsilab.md_pruner import (
+    EFFICIENCY_KEEP_THRESHOLD_PCT,
     export_pack,
     format_audit_terminal,
     format_compile_terminal,
@@ -218,6 +219,7 @@ def _cmd_prune(args: argparse.Namespace) -> int:
         strategy=args.strategy,
         keep_sections=args.keep_section or (),
         max_restore=args.max_restore,
+        efficiency_keep_threshold_pct=args.efficiency_keep_pct,
         in_place=args.in_place,
         out_md_path=out_md_path,
         split=args.split,
@@ -342,6 +344,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_prune.add_argument("--strategy", choices=("leave-one-out", "single-section"), default="leave-one-out", help="Pruning attribution strategy (default: leave-one-out).")
     p_prune.add_argument("--keep-section", action="append", default=[], help="Pin a section slug so it is never pruned (repeatable).")
     p_prune.add_argument("--max-restore", type=int, default=2, help="Max greedy restore iterations on interaction regressions (default: 2).")
+    p_prune.add_argument(
+        "--efficiency-keep-pct",
+        type=float,
+        default=EFFICIENCY_KEEP_THRESHOLD_PCT,
+        help=f"Protection threshold (%%) to keep efficiency-driving sections whose removal worsens tokens or duration at saturated accuracy (default: {EFFICIENCY_KEEP_THRESHOLD_PCT:.1f}).",
+    )
     p_prune.add_argument("--in-place", action="store_true", default=False, help="Overwrite target file ONLY if mandatory confirmation passes with 0 regressions.")
     p_prune.add_argument("--out", default=None, help="Output path for pruned Markdown (default: <out-dir>/<target_stem>.pruned.md).")
     p_prune.add_argument("--out-dir", default=None, help="Output directory for prune reports and diff.")

@@ -1321,6 +1321,197 @@ class TestAuditPruneCompile(unittest.TestCase):
             self.assertEqual(updated, rep["pruned_markdown"])
             self.assertLess(len(updated), len(orig_md))
 
+    def test_prune_keeps_efficiency_section_at_saturated_accuracy(self) -> None:
+        """At saturated 100% accuracy, removing an efficiency-driving section that spikes tokens/duration >= 20% classifies it KEEP_EFFICIENCY."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            md = (
+                "# Repo Guide\n\n"
+                "## Turn Budget\n"
+                "Keep edits batched and stop when green.\n\n"
+                "## Sequential Audit Checklist\n"
+                "Re-read every file and run full suite three times.\n\n"
+                "## Generic Boilerplate\n"
+                "Write clean maintainable code.\n"
+            )
+            repo = _make_temp_git_repo(root, agents_md=md)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            def _sat_rule(task_id: str, harness: HarnessSnapshot, ws: Path, env: dict[str, str]) -> DriverOutput:
+                text = harness.files["target_markdown"]
+                has_tb = "Keep edits batched" in text
+                has_tax = "Sequential Audit Checklist" in text
+                # Saturated 100% accuracy regardless of sections; Turn Budget cuts tokens & duration strongly,
+                # while Sequential Audit Checklist adds a clear tax.
+                toks = 4000
+                dur = 0.20
+                if not has_tb:
+                    toks = int(toks * 1.35)
+                    dur = round(dur * 1.50, 4)
+                if has_tax:
+                    toks = int(toks * 1.20)
+                    dur = round(dur * 1.20, 4)
+                return DriverOutput(
+                    status="SUCCESS",
+                    exit_code=0,
+                    response="ok",
+                    duration_seconds=dur,
+                    num_turns=4,
+                    input_tokens=toks,
+                    output_tokens=100,
+                    thinking_tokens=0,
+                    cache_read_tokens=0,
+                    total_tokens=toks + 100,
+                    simulated_grade={
+                        "passed": True,
+                        "assertions_passed": 1,
+                        "assertions_total": 1,
+                        "error_cluster": "",
+                        "details": "",
+                    },
+                )
+
+            # Verify CLI flag parsing default & override
+            parser = agentmd_cli.build_parser()
+            self.assertEqual(parser.parse_args(["prune"]).efficiency_keep_pct, 20.0)
+            self.assertEqual(
+                parser.parse_args(["prune", "--efficiency-keep-pct", "15"]).efficiency_keep_pct,
+                15.0,
+            )
+
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_sat_rule),
+                model="",
+                out_dir=root / "prune_eff_keep",
+                strategy="leave-one-out",
+                efficiency_keep_threshold_pct=20.0,
+            )
+            by_slug = {s["slug"]: s for s in rep["sections"]}
+            self.assertEqual(by_slug["s01_turn_budget"]["classification"], "KEEP_EFFICIENCY")
+            self.assertEqual(by_slug["s01_turn_budget"]["final_status"], "kept")
+            self.assertEqual(by_slug["s02_sequential_audit_checklist"]["classification"], "PRUNE_TAX")
+            self.assertEqual(by_slug["s02_sequential_audit_checklist"]["final_status"], "pruned")
+            self.assertEqual(by_slug["s03_generic_boilerplate"]["classification"], "PRUNE_DEAD_WEIGHT")
+            self.assertEqual(by_slug["s03_generic_boilerplate"]["final_status"], "pruned")
+            self.assertTrue(rep["confirmation"]["passed"])
+            self.assertFalse(rep["efficiency_regressed"])
+            self.assertFalse(rep["interaction_fallback"])
+            self.assertEqual(rep["efficiency_keep_threshold_pct"], 20.0)
+            self.assertIn("Keep edits batched", rep["pruned_markdown"])
+            self.assertNotIn("Sequential Audit Checklist", rep["pruned_markdown"])
+            self.assertNotIn("Generic Boilerplate", rep["pruned_markdown"])
+
+            # Single-section strategy symmetrically classifies efficiency-saving section as KEEP_EFFICIENCY
+            rep_single = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_sat_rule),
+                model="",
+                out_dir=root / "prune_eff_single",
+                strategy="single-section",
+                efficiency_keep_threshold_pct=20.0,
+            )
+            by_slug_s = {s["slug"]: s for s in rep_single["sections"]}
+            self.assertEqual(by_slug_s["s01_turn_budget"]["classification"], "KEEP_EFFICIENCY")
+            self.assertTrue(rep_single["confirmation"]["passed"])
+
+    def test_prune_confirmation_restores_on_efficiency_degradation(self) -> None:
+        """If dropping two sections jointly degrades confirmation tokens/duration >= 20%, greedy restore recovers the highest efficiency-saving section and respects max_restore=0 fallback."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            md = (
+                "# Repo Guide\n\n"
+                "## Fast Path A\n"
+                "Speed rule alpha.\n\n"
+                "## Fast Path B\n"
+                "Speed rule beta.\n\n"
+                "## Bloat Tax\n"
+                "Unnecessary verbose checklist.\n"
+            )
+            repo = _make_temp_git_repo(root, agents_md=md)
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+
+            def _joint_eff_rule(task_id: str, harness: HarnessSnapshot, ws: Path, env: dict[str, str]) -> DriverOutput:
+                text = harness.files["target_markdown"]
+                has_a = "Speed rule alpha." in text
+                has_b = "Speed rule beta." in text
+                has_bloat = "Unnecessary verbose checklist." in text
+                # Removing A alone increases duration by +12% (<20%), removing B alone by +4% (<20%),
+                # so both are initially dropped as PRUNE_DEAD_WEIGHT. Removing BOTH degrades duration
+                # by +45% (>= 20%), triggering efficiency-parity greedy restore of Fast Path A!
+                dur = 0.20
+                toks = 3000
+                if (not has_a) and (not has_b):
+                    dur = 0.29
+                    toks = 4200
+                elif not has_a:
+                    dur = 0.224
+                    toks = 3300
+                elif not has_b:
+                    dur = 0.208
+                    toks = 3100
+                if has_bloat:
+                    dur = round(dur * 1.15, 4)
+                    toks = int(toks * 1.15)
+                return DriverOutput(
+                    status="SUCCESS",
+                    exit_code=0,
+                    response="ok",
+                    duration_seconds=dur,
+                    num_turns=4,
+                    input_tokens=toks,
+                    output_tokens=100,
+                    thinking_tokens=0,
+                    cache_read_tokens=0,
+                    total_tokens=toks + 100,
+                    simulated_grade={
+                        "passed": True,
+                        "assertions_passed": 1,
+                        "assertions_total": 1,
+                        "error_cluster": "",
+                        "details": "",
+                    },
+                )
+
+            # 1) With max_restore=2: restores Fast Path A (largest individual efficiency loss) and passes!
+            rep = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_joint_eff_rule),
+                model="",
+                out_dir=root / "prune_eff_restore",
+                strategy="leave-one-out",
+                max_restore=2,
+                efficiency_keep_threshold_pct=20.0,
+            )
+            self.assertTrue(rep["confirmation"]["passed"])
+            self.assertFalse(rep["efficiency_regressed"])
+            self.assertFalse(rep["interaction_fallback"])
+            self.assertEqual(len(rep["restore_history"]), 1)
+            self.assertEqual(rep["restore_history"][0]["restored_slug"], "s01_fast_path_a")
+            self.assertIn("Speed rule alpha.", rep["pruned_markdown"])
+            self.assertNotIn("Unnecessary verbose checklist.", rep["pruned_markdown"])
+
+            # 2) With max_restore=0 and in_place=True: falls back to full and refuses in-place overwrite!
+            rep_fb = run_prune(
+                manifest=manifest,
+                driver=MockDriver(task_rule=_joint_eff_rule),
+                model="",
+                out_dir=root / "prune_eff_fallback",
+                strategy="leave-one-out",
+                max_restore=0,
+                in_place=True,
+                efficiency_keep_threshold_pct=20.0,
+            )
+            self.assertFalse(rep_fb["confirmation"]["passed"])
+            self.assertTrue(rep_fb["efficiency_regressed"])
+            self.assertTrue(rep_fb["efficiency_reason"])
+            self.assertTrue(rep_fb["interaction_fallback"])
+            self.assertFalse(rep_fb["in_place_written"])
+            self.assertEqual(rep_fb["pruned_markdown"], md)
+            self.assertEqual((repo / "AGENTS.md").read_text(encoding="utf-8"), md)
+
     def test_compile_heldout_leak_guard(self) -> None:
         heldout_ids = {"ho01_sealed_eval", "ho02_sealed_eval"}
         with self.assertRaises(ValueError):

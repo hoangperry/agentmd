@@ -43,7 +43,7 @@ Expected offline quickstart output:
 
 To validate `agentmd` end-to-end on real Python code and real `unittest` verification commands (strictly read-only against the source repo; SHA-256 tree hash verified identical before and after), we ran a small-sample live trial against 4 isolated bug-fix tasks (`r01_scoring_cjk_snippet`, `r02_render_stars_script_escape`, `r03_hn_exact_match_query`, `r04_hf_papers_sort_and_url`) on `tech-sentiment-radar` with a 4-section bloated `AGENTS.md` (`3,328` chars) containing real repo invariants, a 4–6 turn budget section, a 6-step sequential human audit checklist (`1,522` chars), and generic boilerplate (`886` chars).
 
-> **Trial scope note:** Small-sample validation (`n=4` tasks × 1 repeat on `agy` / `gemini-4-hydrogen-low`; `n=2` tasks × 1 repeat on `codex` default model; all 16/16 audit attempts and 24/24 prune attempts exited cleanly with `0` timeouts or driver errors). Paired permutation `p`-values at `n=2..4` are underpowered by design; treat these numbers as live harness smoke/directional evidence alongside our `40.89M`-token workshop study below.
+> **Trial scope note:** Small-sample validation (`n=4` tasks × 1 repeat on `agy` / `gemini-4-hydrogen-low`; `n=2` tasks × 1 repeat on `codex` default model; all 16/16 audit attempts and 32/32 prune attempts exited cleanly with `0` timeouts or driver errors). Paired permutation `p`-values at `n=2..4` are underpowered by design; treat these numbers as live harness smoke/directional evidence alongside our `40.89M`-token workshop study below.
 
 ### 1. Live `agentmd audit` Results (`agy` & `codex`)
 
@@ -59,32 +59,32 @@ Key live observations:
 - On `agy`, replacing the bloated 3,328-char `current` file with the lean 1,486-char `turn-budget-core` pack cut another **`-28.4%` tokens** (`126,475 -> 90,522`) and narrowed duration 95% CI width by **`+67.1%`** (`+91.4%` vs `seed`) while keeping `4/4` (`100.0%`) pass rate.
 - On `codex`, `current` cut wall-clock latency by `-25.0%` (`93.95s -> 70.46s`) at `2/2` (`100.0%`) pass rate, while token usage remained flat (`+0.8%`, with wide per-task spread across the two tasks: `1,115,129` vs `719,567` tokens).
 
-### 2. Live `agentmd prune --strategy leave-one-out` Results (`agy`, `n=4`)
+### 2. Live `agentmd prune --strategy leave-one-out` Results (`agy`, `n=4`, `--efficiency-keep-pct 20.0`)
 
-| Section Slug | Chars | Classification | Acc Effect | Token Effect When Removed | Duration Effect When Removed |
-| --- | ---: | --- | ---: | ---: | ---: |
-| `s00_preamble` | 43 | `KEEP_PINNED` | +0.0pp | +0.0% | +0.0% |
-| `s01_repo_invariants` | 459 | `PRUNE_TAX` | +0.0pp | `-10.8%` | `-7.5%` |
-| `s02_turn_budget` | 418 | `PRUNE_DEAD_WEIGHT` | +0.0pp | **`+27.6%`** *(worse without it!)* | **`+56.0%`** *(worse without it!)* |
-| `s03_sequential_audit_checklist` | 1,522 | `PRUNE_TAX` | +0.0pp | **`-16.1%`** *(biggest tax)* | **`-16.4%`** *(biggest tax)* |
-| `s04_generic_boilerplate` | 886 | `PRUNE_DEAD_WEIGHT` | +0.0pp | `+16.8%` | `+8.0%` |
+| Section Slug | Chars | Initial Label | Final Status | Acc Effect | Token Effect (Removed) | Duration Effect (Removed) |
+| --- | ---: | --- | --- | ---: | ---: | ---: |
+| `s00_preamble` | 43 | `KEEP_PINNED` | `kept` | +0.0pp | +0.0% | +0.0% |
+| `s01_repo_invariants` | 459 | `PRUNE_DEAD_WEIGHT` | **`restored`** | +0.0pp | +8.1% | +1.9% |
+| `s02_turn_budget` | 418 | `PRUNE_DEAD_WEIGHT` | **`restored`** | +0.0pp | +14.2% | +18.5% |
+| `s03_sequential_audit_checklist` | 1,522 | `PRUNE_TAX` | **`pruned`** | +0.0pp | +3.4% | **`-13.0%`** *(fastest gain)* |
+| `s04_generic_boilerplate` | 886 | `PRUNE_DEAD_WEIGHT` | **`pruned`** | +0.0pp | +1.6% | +1.2% |
 
-- **Causal attribution insight:** Leave-one-out directly isolated `s03_sequential_audit_checklist` as the highest-overhead section (removing it alone saved `-16.1%` tokens and `-16.4%` duration) while showing that removing `s02_turn_budget` alone caused tokens to jump `+27.6%` and duration to jump `+56.0%`.
-- **Confirmation gate:** Because all 4 tasks passed at `100.0%` even with only the preamble remaining, default accuracy-only pruning shrunk `3,328 -> 43` chars (`-98.7%`) with `0` accuracy regressions (`full=100.0%`, `final=100.0%`, `restores=0`, `in_place_written=False`), while confirmation tokens/duration rose (`80,277 -> 92,290` tokens, `+15.0%`; `58.20s -> 83.91s`, `+44.2%`) after dropping `s02_turn_budget`. Inspecting the per-section table lets you pin efficiency-positive sections via `--keep-section s02_turn_budget` or export a lean turn-budget pack directly.
+- **Causal attribution & efficiency-parity greedy restore:** Removing `s03_sequential_audit_checklist` alone cut `-13.0%` duration (`PRUNE_TAX`). While individual removals of `s02_turn_budget` (`+18.5%` duration, `+14.2%` tokens) and `s01_repo_invariants` (`+8.1%` tokens) fell just below the `20.0%` single-section `KEEP_EFFICIENCY` threshold, dropping them together triggered the mandatory confirmation efficiency-parity gate (`tokens degraded >= +20.0%`). Efficiency-prioritized greedy restore recovered `s02_turn_budget` (Restore #1, still `+68.8%` tokens vs full) and then `s01_repo_invariants` (Restore #2), passing confirmation with `efficiency_regressed=False`.
+- **Final pruned result:** Shrunk `AGENTS.md` from **`3,328 -> 920` chars (`-72.4%`)**, keeping **only** `s00_preamble` + `s01_repo_invariants` + `s02_turn_budget` while cleanly removing both `s03_sequential_audit_checklist` and `s04_generic_boilerplate` — cutting wall-clock duration **`-13.4%`** (`57.14s -> 49.47s`, tokens `+2.0%`, `49,860 -> 50,838`) at **`100.0%` (`4/4`)** pass rate (`0` regressions, `in_place_written=False`).
 
-Excerpt of `/tmp/agentmd-real-trial/prune-agy/pruned.diff`:
+Exact `/tmp/agentmd-real-trial/prune-agy-v2/pruned.diff`:
 ```diff
 --- a/AGENTS.md
 +++ b/AGENTS.md
-@@ -1,29 +1,2 @@
- # tech-sentiment-radar Agent Instructions
+@@ -12,18 +12,3 @@
+ - Turn 2–3 (batched edit): apply the minimal surgical patch in a single batched edit pass without speculative refactors.
+ - Turn 4 (single targeted verification): run the exact targeted `unittest` command once; if green, stop immediately without extra passes.
  
--## Repo Invariants
--...
 -## Sequential Audit Checklist
--Before making any change, you MUST strictly follow this 6-step sequential human quality audit protocol...
+-Before making any change, you MUST strictly follow this 6-step sequential human quality audit protocol without skipping or combining steps:
+-...
 -## Generic Boilerplate
--Software engineering best practices emphasize writing clean, readable, maintainable...
+-Software engineering best practices emphasize writing clean, readable, maintainable, well-structured Python code...
 ```
 
 ---
@@ -126,12 +126,13 @@ agentmd audit \
 Outputs `audit_report.json`, `audit_report.md`, `raw_results.json`, and a clear verdict (`WIN`, `TOKEN_TAX`, `LATENCY_TAX`, `DOUBLE_TAX`, `REGRESSION`, or `NEUTRAL`).
 
 ### 4. Causally Prune Sections (`prune`)
-Splits Markdown with a fenced-code-block-aware parser (triple backticks and tildes never split sections), classifies sections (`KEEP_CRITICAL`, `KEEP_PINNED`, `PRUNE_TAX`, `PRUNE_DEAD_WEIGHT`), runs a **mandatory Zero-Regression confirmation pass**, and performs greedy interaction restore on multi-section dependencies (falling back cleanly to the full document if regressions remain):
+Splits Markdown with a fenced-code-block-aware parser (triple backticks and tildes never split sections), classifies sections (`KEEP_CRITICAL`, `KEEP_EFFICIENCY`, `KEEP_PINNED`, `PRUNE_TAX`, `PRUNE_DEAD_WEIGHT`), runs a **mandatory Zero-Regression & efficiency-parity confirmation pass**, and performs greedy interaction restore on multi-section accuracy or efficiency regressions (falling back cleanly to the full document if regressions remain). Sections whose removal worsens tokens or duration by `>= --efficiency-keep-pct` (default `20.0%`) at saturated accuracy are automatically protected as `KEEP_EFFICIENCY`:
 ```sh
 agentmd prune \
   --tasks .agentmd/tasks.json \
   --driver agy \
   --strategy leave-one-out \
+  --efficiency-keep-pct 20.0 \
   --keep-section s01_repo_invariants \
   --max-restore 2 \
   --out /tmp/agentmd-prune/AGENTS.pruned.md
