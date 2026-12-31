@@ -1,5 +1,5 @@
-/* agentmd v0.5.1 — Static Showcase Client Script
- * Zero dependencies, zero innerHTML, accessible keyboard + ARIA interactions.
+/* agentmd v0.6.0 — Static Showcase Client Script (Paper v2.1)
+ * Zero dependencies, safe textContent-only DOM updates, accessible keyboard + ARIA interactions.
  */
 (function () {
   'use strict';
@@ -113,7 +113,7 @@
     });
   });
 
-  /* 3. Interactive 3-Step Workflow Tabs (Click + ArrowLeft/Right/Home/End) */
+  /* 3. Interactive 5-Step Workflow Tabs (Click + ArrowLeft/Right/Home/End) */
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
 
   function activateTab(tab, shouldFocus) {
@@ -154,67 +154,79 @@
     });
   });
 
-  /* 4. Interactive 5-Figure Evidence Gallery */
+  /* 4. Interactive 6-Figure Evidence Gallery (Paper v2.1) */
   var FIGURES = [
     {
-      meta: 'Figure 1 of 5 · hard_v2 (n = 20, Gemini Carbon)',
+      meta: 'Figure 1 of 6 · hard_v2 (n = 20, Gemini Carbon)',
       title: 'Figure 1: Six-Variant Causal Surface Ablation',
       src: './figures/fig1_causal_ablation_n20.svg',
       width: 1180,
       height: 445,
-      alt: 'Six-variant causal surface ablation on Gemini Carbon (hard_v2, n=20): Session Only lifts accuracy from 45% to 85% (+40.0pp), cuts tokens by 50.5%, and cuts duration by 33.2%.',
+      alt: 'Six-variant causal surface ablation on Gemini Carbon (hard_v2, n=20): Session Only lifts accuracy from 45% to 85% (+40.0pp), cuts uncached tokens by 50.5%, and cuts duration by 33.2%.',
       caption:
-        'Isolating only the 2.7 KB workflow protocol (Session Only) captures nearly the entire accuracy jump (45.0% -> 85.0%, +40.0pp, p_H = 0.0308) and delivers the largest token (-50.5%) and duration (-33.2%) cuts — solving 11/12 (91.7%) strictly out-of-distribution tasks (hh09-hh20) authored after h_r2 was frozen.',
+        'Isolating only the 2.7 KB workflow protocol (Session Only) captures nearly the entire accuracy jump (45.0% -> 85.0%, +40.0pp, p_H = 0.0308) and delivers the largest uncached token (-50.5%) and duration (-33.2%) cuts — solving 11/12 (91.7%) strictly out-of-distribution tasks (hh09-hh20) authored after h_r2 was frozen.',
       takeaway:
         'Key signal: Rules alone (45%, +0.0pp) and tool wrappers alone (65%, p_H = 0.6506) do not reach statistical significance.'
     },
     {
-      meta: 'Figure 2 of 5 · Symmetric 5 x 4 x 20 Transfer Matrix',
+      meta: 'Figure 2 of 6 · Symmetric 5 x 4 x 20 AGY Transfer Matrix',
       title: 'Figure 2: Four Gemini Tiers + Claude Sonnet 5.5 (hard_v2, n = 20)',
       src: './figures/fig2_four_tier_ladder.svg',
       width: 1220,
       height: 535,
-      alt: 'Symmetric 5 by 4 by 20 transfer matrix across four Gemini tiers and Claude Sonnet 5.5 showing Session Only compressing tokens by 31.6% to 50.5% on Gemini and beating full Evolved across 5 of 5 models.',
+      alt: 'Symmetric 5 by 4 by 20 AGY transfer matrix across four Gemini tiers and Claude Sonnet 5.5 showing Session Only compressing uncached tokens by 31.6% to 50.5% on Gemini and beating full Evolved across 5 of 5 models.',
       caption:
-        'Without re-evolving a single word, Session Only compresses all 4 Gemini tiers into a tight 30.3k-34.5k tokens/task band (-31.6% to -50.5%, all p_H <= 0.0005) and eliminates Claude Sonnet 5.5 checklist tax (-13.2% tokens, p_H = 0.0003; -21.1% duration, p_H = 0.0120 vs textbook).',
+        'Without re-evolving a single word, Session Only compresses all 4 Gemini tiers into a tight 30.3k-34.5k uncached tokens/task band (-31.6% to -50.5%, all p_H <= 0.0005) and eliminates Claude Sonnet 5.5 checklist tax (-13.2% tokens, p_H = 0.0003; -21.1% duration, p_H = 0.0120 vs textbook).',
       takeaway:
-        'Key signal: Purple brackets confirm the 5/5 n=20 Scaffolding Overhead Paradox (Evolved adds +0.8k to +5.5k tokens/task on Gemini and +2.86k at p = 0.0003 on Claude).'
+        'Key signal: Purple brackets confirm the 5/5 AGY Scaffolding Overhead Paradox (Evolved adds +0.8k to +5.5k uncached tokens/task on Gemini and +2.86k at p = 0.0003 on Claude), extending to 6/6 with Codex n = 20.'
     },
     {
-      meta: 'Figure 3 of 5 · 11 Plotted Evaluations Across 3 Families',
+      meta: 'Figure 3 of 6 · 11 Plotted Evaluations Across 3 Families',
       title: 'Figure 3: Two Faces of the Human Checklist Tax (Textbook vs Seed)',
       src: './figures/fig3_checklist_tax_two_faces.svg',
       width: 1180,
       height: 585,
-      alt: 'Scatter plot of Human Checklist Tax showing 6 of 6 Claude replications in the Double Tax quadrant and 4 of 4 Gemini tiers plus OpenAI Codex in the Latency and Timeout Tax quadrant.',
+      alt: 'Scatter plot of Human Checklist Tax showing 6 of 6 Claude replications and OpenAI Codex n=20 in the Double Tax quadrant, and 4 of 4 Gemini tiers in the Latency and KV-Cache Tax quadrant.',
       caption:
-        'Comparing the exact same curated 6-step checklist (textbook_baseline) against a 2-line seed yields positive wall-clock Latency Tax on 11/11 plotted evaluations across all 3 families.',
+        'Comparing the exact same curated 6-step checklist (textbook_baseline) against a 2-line seed yields positive wall-clock Latency Tax (+1.9% to +34.4%), gross token tax (+4.0% to +15.0%), and output token tax (+6.6% to +12.7%) across all 6/6 n = 20 models.',
       takeaway:
-        'Key signal: 6/6 Claude replications incur Double Tax (+9.8% to +25.1% tokens, +11.5% to +34.2% duration), while 4/4 Gemini tiers and OpenAI Codex (2/8 timeouts, -12.5pp accuracy, +14.6% duration) incur Latency/Timeout Tax.'
+        'Key signal: 6/6 Claude replications and OpenAI Codex n = 20 (+7.0% gross, +12.4% dur p_H = 0.0024; +3.7% uncached OOD p_H = 0.0068) land in Double Tax, while 4/4 Gemini tiers land in Latency / KV-Cache Tax.'
     },
     {
-      meta: 'Figure 4 of 5 · Claude n = 20, Codex n = 8 & Headroom Law',
-      title: 'Figure 4: Cross-Family / Cross-Runtime Transfer & Verbosity Headroom',
+      meta: 'Figure 4 of 6 · Codex n = 20 + OOD n = 12 & 6/6 Headroom Law',
+      title: 'Figure 4: Cross-Runtime Codex Transfer & 6-Model Verbosity Headroom',
       src: './figures/fig4_cross_family_transfer.svg',
-      width: 1200,
-      height: 560,
-      alt: 'Cross-family transfer on Claude n=20 and cross-runtime transfer on OpenAI Codex n=8 alongside the Baseline Verbosity Headroom correlation (r=-0.942, rho=-1.000).',
+      width: 1220,
+      height: 585,
+      alt: 'Cross-runtime OpenAI Codex CLI n=20 gross token reduction (-62.7%) and zero-timeout OOD n=12 normalized uncached reduction (-6.8%), alongside the perfect 6-model Baseline Verbosity Headroom rank correlation (rho = -1.000).',
       caption:
-        'Panel A contrasts complete 4-variant zero-shot transfer on Claude Sonnet 5.5 (n=20, agy) and OpenAI Codex CLI (n=8, codex: 100% accuracy, 0 timeouts, -57.0% gross tokens, -41.3% duration; Evolved pays +26.8% overhead — making the paradox 6/6). Panel B plots Baseline Verbosity Headroom across all 5 n=20 models.',
+        'Panel A shows complete OpenAI Codex CLI n = 20 transport-clean gross tokens (-62.7%, 100% acc, 0 timeouts, p_H = 0.0003) and zero-timeout strictly OOD n = 12 normalized uncached tokens (-6.8%, p_H = 0.0015, delta = -1.00; Evolved adds +2.7% overhead at p = 0.0376). Panel B plots normalized Baseline Verbosity Headroom across all 6/6 n = 20 models.',
       takeaway:
-        'Key signal: Seed KV-cache reads predict Session Only savings with r = -0.942 (perfect rank correlation rho = -1.000), while Claude 95% CI width collapses -53.0% on tokens and -40.7% on duration.'
+        'Key signal: Baseline KV-cache verbosity obeys a perfect monotonic Spearman rank correlation of rho = -1.000 across all 6/6 models (cache & gross), alongside Claude -53.0% token / -40.7% duration CI collapse.'
     },
     {
-      meta: 'Figure 5 of 5 · Direct Tool Turns & KV-Cache Prefix Re-Reads',
-      title: 'Figure 5: Mechanistic Proof — Turn-Budget Compression & Timeout Collapse',
+      meta: 'Figure 5 of 6 · Direct Codex n = 20 Turns & 6/6 KV-Cache Re-Reads',
+      title: 'Figure 5: Mechanistic Proof — Turn Compression (r = 0.9364) & KV-Cache',
       src: './figures/fig5_mechanistic_turns_cache.svg',
-      width: 1200,
-      height: 540,
-      alt: 'Mechanistic proof showing Codex agentic turns correlating r=+0.929 with gross tokens and Gemini KV-cache prefix reads rising +11.7% to +25.7% under checklists while dropping -10.4% to -44.6% under Session Only.',
+      width: 1220,
+      height: 585,
+      alt: 'Mechanistic proof plotting 80 Codex n=20 runs with turns correlating r=+0.9364 with gross tokens, plus KV-cache prefix re-reads rising under Textbook on 6 of 6 models and dropping up to -67.5% under Session Only.',
       caption:
-        'Panel A shows direct Codex tool turns clustering inside the evolved 4-6 turn budget (4.62 mean turns, 0 timeouts) vs 8.29 (Seed) and 8.67 (Textbook), correlating r = +0.9293 with gross tokens and r = 0.99999 between cache reads and gross tokens. Panel B exposes +11.7% to +25.7% Gemini KV-cache re-read inflation under Textbook.',
+        'Panel A plots direct agentic tool turns vs gross tokens across all 80 transport-clean Codex n = 20 runs: Session Only clusters inside the 4-6 turn budget (4.65 mean turns, 0 timeouts) vs 8.45 (Seed) and 9.10 (Textbook), correlating r = +0.9364 (rho = +0.9241) with gross tokens and r = +0.8435 with OOD uncached tokens. Panel B exposes KV-cache inflation on 6/6 models under Textbook.',
       takeaway:
-        'Key signal: Session Only slashes Gemini KV-cache re-reads by -10.4% to -44.6% and collapses timeouts on Carbon (55% -> 15%) and Codex (12.5%/25% -> 0%).'
+        'Key signal: Session Only slashes KV-cache prefix reads up to -44.6% (Carbon) and -67.5% (Codex) and collapses timeouts (Carbon 55% -> 15%; Codex 5%/10% -> 0%).'
+    },
+    {
+      meta: 'Figure 6 of 6 · Wild OSS Corpus (N = 100) & Multi-Repo fix vs prune (N = 3)',
+      title: 'Figure 6: Wild OSS Defect Prevalence & Static-to-Causal Validity',
+      src: './figures/fig6_wild_corpus_and_fix_vs_prune.svg',
+      width: 1220,
+      height: 565,
+      alt: 'Panel A shows defect prevalence across 100 flagship GitHub repos (96% missing turn budget, 82% bloat, 63% checklist tax, 38 of 38 multi-tool prose drift); Panel B compares 0-token agentmd fix vs causal agentmd prune across 3 real repos.',
+      caption:
+        'Panel A charts static defect prevalence across 100 flagship GitHub repositories (533 instruction files, 0 LLM tokens; AMD004 excluded due to partial-tree inflation): 96% lack turn budgets, 82% exceed 3,000 chars, 63% embed Checklist Tax, and 38/38 multi-tool prose repos drift. Panel B compares 0-token agentmd fix (7.41ms) against causal prune (1.53M tok) across tech-sentiment-radar, agy-rsi-lab, and 2nd-cam.',
+      takeaway:
+        'Key signal: Zero-token fix recovers 93.1% uncached / 59.2% gross / 52.4% duration savings (100% AMD002 precision) and beats prune on 2nd-cam (4/4 vs 3/4), while prune rescues agy-rsi-lab (0% -> 25% acc, -43.6% gross).'
     }
   ];
 

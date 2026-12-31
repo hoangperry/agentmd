@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>agentmd v0.5.1 — Lint, Mine &amp; Causally Prune AGENTS.md and CLAUDE.md</title>
-  <meta name="description" content="Zero-dependency Python 3.11+ CLI to lint AGENTS.md and CLAUDE.md in milliseconds, mine dual-invariant git regression tasks, and causally prune token-taxing sections. Backed by 76.09M benchmark tokens across Gemini, Claude, and OpenAI Codex.">
+  <title>agentmd v0.6.0 — Lint, Auto-Fix, Sync, Mine &amp; Prune AGENTS.md and CLAUDE.md</title>
+  <meta name="description" content="Zero-dependency Python 3.11+ CLI to lint, deterministically auto-fix with 0 LLM tokens, sync across coding tools, mine dual-invariant git regression tasks, and causally prune AGENTS.md and CLAUDE.md. Backed by Paper v2.1: 52.54M uncached / 259.84M gross benchmark tokens (6x4x20 matrix), 100 OSS repos, and N=3 real repos.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23005A8D'/%3E%3Cpath d='M8 22L13.5 10h3L22 22h-3l-1.1-2.8h-5.8L11 22H8zm4.9-5.2h4.2L15 11.7l-2.1 5.1z' fill='%23FFFFFF'/%3E%3C/svg%3E">
   <script>
@@ -29,14 +29,16 @@
       <a class="brand" href="#top" aria-label="agentmd home">
         <span class="brand-mark" aria-hidden="true">&gt;_</span>
         <span class="brand-name">agentmd</span>
-        <span class="version-badge">v0.5.1</span>
+        <span class="version-badge">v0.6.0</span>
       </a>
 
       <nav class="site-nav" aria-label="Primary navigation">
         <a href="#quickstart">Quickstart</a>
         <a href="#workflow">Workflow</a>
+        <a href="#figures">Figures</a>
         <a href="#benchmarks">Benchmarks</a>
-        <a href="#paper">Paper v2.0</a>
+        <a href="#wild-real">Wild &amp; Real</a>
+        <a href="#paper">Paper v2.1</a>
         <a href="https://github.com/hoangperry/agentmd" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
 
@@ -56,25 +58,27 @@
   </header>
 
   <main id="main-content">
-    <!-- Hero: Split CLI + Real-Repo Proof Workbench -->
+    <!-- Hero: Split CLI + Multi-Repo Proof Workbench -->
     <section id="quickstart" class="hero-section">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow">Python 3.11+ stdlib only · Read-only on your repo · MIT</p>
-          <h1>Cut dead weight from <code>AGENTS.md</code> without losing accuracy.</h1>
+          <p class="eyebrow">Python 3.11+ stdlib only · 0-token fix &amp; sync · Read-only by default · MIT</p>
+          <h1>Lint, auto-fix &amp; prune <code>AGENTS.md</code> without losing accuracy.</h1>
           <p class="hero-lead">
-            Verbose checklists tax coding agents with extra tokens, KV-cache round-trips, and timeouts.
-            <code>agentmd</code> lints instruction files in milliseconds, mines real regression tasks from git history,
-            and causally prunes sections that cost tokens without helping pass rate.
+            Verbose checklists tax coding agents across every model family. <code>agentmd v0.6.0</code> closes the loop:
+            static <code>lint</code> in milliseconds, deterministic 0-token <code>fix</code>, multi-tool <code>sync</code>,
+            dual-invariant git <code>mine</code>, and causal <code>prune</code>.
           </p>
 
           <div class="cli-card" role="region" aria-label="Zero-install quickstart command">
             <div class="cli-card-header">
-              <span class="cli-label">Run now — zero install, zero API key</span>
+              <span class="cli-label">Run now: zero install, zero API key</span>
               <span id="hero-copy-status" class="copy-status" role="status" aria-live="polite"></span>
             </div>
             <div class="cli-bar">
-              <code id="hero-cli-cmd" class="cli-code">uvx --from 'git+https://github.com/hoangperry/agentmd@v0.5.1' agentmd lint .</code>
+              <div class="cli-code-wrap">
+                <code id="hero-cli-cmd" class="cli-code">uvx --from 'git+https://github.com/hoangperry/agentmd@v0.6.0' agentmd lint .</code>
+              </div>
               <button
                 type="button"
                 class="btn-copy"
@@ -90,15 +94,15 @@
           <div class="hero-actions">
             <a
               class="btn btn-primary"
-              href="https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-preview.pdf"
+              href="https://github.com/hoangperry/agentmd/releases/download/v0.6.0/agentmd-paper-v2.1-preview.pdf"
               target="_blank"
               rel="noopener noreferrer"
             >
-              Paper v2.0 PDF
+              Paper v2.1 PDF
             </a>
             <a
               class="btn btn-secondary"
-              href="https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-overleaf.zip"
+              href="https://github.com/hoangperry/agentmd/releases/download/v0.6.0/agentmd-paper-v2.1-overleaf.zip"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -118,7 +122,7 @@
               target="_blank"
               rel="noopener noreferrer"
             >
-              GitHub Repo ↗
+              GitHub ↗
             </a>
           </div>
         </div>
@@ -126,72 +130,71 @@
         <aside class="proof-card" aria-labelledby="proof-card-title">
           <div class="proof-card-top">
             <div>
-              <p id="proof-card-title" class="proof-repo">tech-sentiment-radar</p>
-              <p class="proof-sub">Real-Repo Live Trial · <code>prune-agy-v2</code></p>
+              <p id="proof-card-title" class="proof-repo">N = 3 Real Repos · fix vs. prune</p>
+              <p class="proof-sub"><code>tech-sentiment-radar</code> · <code>agy-rsi-lab</code> · <code>2nd-cam</code></p>
             </div>
-            <span class="status-pill status-pass">100% pass · 0 regressions</span>
+            <span class="status-pill status-pass">100% AMD002 precision</span>
           </div>
 
           <div class="proof-kpis">
             <div class="kpi-box">
-              <span class="kpi-label">Prompt Size</span>
-              <strong class="kpi-val kpi-good">-72.4%</strong>
-              <span class="kpi-sub">3,328 → 920 chars</span>
+              <span class="kpi-label">Uncached Recovery</span>
+              <strong class="kpi-val kpi-good">93.1%</strong>
+              <span class="kpi-sub">-18.6% fix vs -20.0% prune</span>
             </div>
             <div class="kpi-box">
-              <span class="kpi-label">Total Duration</span>
-              <strong class="kpi-val kpi-good">-13.4%</strong>
-              <span class="kpi-sub">57.14s → 49.47s</span>
+              <span class="kpi-label">Duration Recovery</span>
+              <strong class="kpi-val kpi-good">52.4%</strong>
+              <span class="kpi-sub">-11.7% fix vs -22.3% prune</span>
             </div>
             <div class="kpi-box">
-              <span class="kpi-label">Total Tokens</span>
-              <strong class="kpi-val">+2.0%</strong>
-              <span class="kpi-sub">49,860 → 50,838</span>
+              <span class="kpi-label">Static fix Cost</span>
+              <strong class="kpi-val kpi-good">7.41ms</strong>
+              <span class="kpi-sub">0 LLM tok vs 1.53M prune</span>
             </div>
           </div>
 
-          <div class="proof-bars" aria-label="Before and after prompt length comparison">
+          <div class="proof-bars" aria-label="Aggregate uncached token reduction comparison">
             <div class="bar-item">
               <div class="bar-meta">
-                <span>Before (bloated <code>AGENTS.md</code>)</span>
-                <span class="num">3,328 chars</span>
+                <span><code>agentmd fix</code> (0 LLM tok · 7.41ms · 93.1% recovery)</span>
+                <span class="num val-good">-18.6% unc</span>
               </div>
               <div class="bar-track" aria-hidden="true">
-                <div class="bar-fill bar-before"></div>
+                <div class="bar-fill bar-fix"></div>
               </div>
             </div>
             <div class="bar-item">
               <div class="bar-meta">
-                <span>After (<code>agentmd prune</code>, 4/4 tasks)</span>
-                <span class="num">920 chars</span>
+                <span><code>agentmd prune</code> (1.53M tok · 60 calls · -66.2% chars)</span>
+                <span class="num val-good">-20.0% unc</span>
               </div>
               <div class="bar-track" aria-hidden="true">
-                <div class="bar-fill bar-after"></div>
+                <div class="bar-fill bar-prune"></div>
               </div>
             </div>
           </div>
 
           <div class="proof-sections">
-            <p class="proof-sections-title">Section Verdicts (Greedy Efficiency-Parity Restore)</p>
+            <p class="proof-sections-title">Per-Repo Paired Outcomes (12 Verified Tasks)</p>
             <ul class="verdict-list">
               <li>
-                <span class="status-pill status-keep">RESTORED</span>
-                <span class="verdict-text"><strong>Turn Budget</strong> (418 chars) &amp; <strong>Repo Invariants</strong> (459 chars)</span>
+                <span class="status-pill status-keep">FIX WINS</span>
+                <span class="verdict-text"><strong><code>2nd-cam</code></strong> (real <code>AGENTS.md</code>): 4/4 vs 3/4, <strong>-40.5%</strong> unc, <strong>-38.6%</strong> dur</span>
               </li>
               <li>
-                <span class="status-pill status-cut">PRUNE_TAX</span>
-                <span class="verdict-text"><strong>Sequential Audit Checklist</strong> (1,522 chars · -13.0% dur alone)</span>
+                <span class="status-pill status-keep">PARITY</span>
+                <span class="verdict-text"><strong><code>tech-sentiment-radar</code></strong>: <code>fix</code> -9.0% unc/-10.1% dur; <code>prune</code> -72.4% chars, -7.2% dur paired (-13.4% in <code>prune-agy-v2</code>)</span>
               </li>
               <li>
-                <span class="status-pill status-dead">DEAD_WEIGHT</span>
-                <span class="verdict-text"><strong>Generic Boilerplate</strong> (886 chars · zero measurable lift)</span>
+                <span class="status-pill status-cut">PRUNE RESCUE</span>
+                <span class="verdict-text"><strong><code>agy-rsi-lab</code></strong>: deletes 134s pre-edit suite step (<strong>0% → 25%</strong> acc, -43.6% gross)</span>
               </li>
             </ul>
           </div>
 
           <p class="proof-footnote">
-            Verified via <code>agy</code> / <code>gemini-4-hydrogen-low</code> on 4 real <code>unittest</code> bugfixes ·
-            <code>source_repo_untouched=True</code>
+            Verified via <code>agy</code> / <code>gemini-4-hydrogen-low</code> · SHA-256 <code>source_repo_untouched=True</code>
           </p>
         </aside>
       </div>
@@ -201,40 +204,40 @@
     <section class="evidence-strip-section" aria-label="Headline empirical study totals">
       <div class="container evidence-strip">
         <div class="stat-card">
-          <p class="stat-value">76.09M</p>
-          <p class="stat-label">Benchmark tokens (<code>76,086,453</code>)</p>
-          <p class="stat-detail">Accounted separately from 4.12M real-repo trial tokens</p>
+          <p class="stat-value">6 × 4 × 20</p>
+          <p class="stat-label">Symmetric benchmark matrix</p>
+          <p class="stat-detail">480 held-out runs · 6 models · 3 families · 2 runtimes (<code>agy</code> &amp; <code>codex</code>)</p>
         </div>
         <div class="stat-card">
-          <p class="stat-value">6 · 3 · 2</p>
-          <p class="stat-label">Models · Families · Runtimes</p>
-          <p class="stat-detail">Gemini (4 tiers), Claude Sonnet 5.5, OpenAI Codex · <code>agy</code> &amp; <code>codex</code></p>
+          <p class="stat-value">52.54M</p>
+          <p class="stat-label">Normalized uncached tokens</p>
+          <p class="stat-detail">+207.30M cached = 259.84M gross (140.46M logged; separate from real-repo trials)</p>
         </div>
         <div class="stat-card">
-          <p class="stat-value">728 + 5</p>
-          <p class="stat-label">Eval runs + live evolutions</p>
-          <p class="stat-detail">44 frozen Python stdlib tasks incl. balanced <code>hard_v2</code> (n=20)</p>
+          <p class="stat-value">100 OSS</p>
+          <p class="stat-label">Flagship GitHub repos (533 files)</p>
+          <p class="stat-detail">96% missing turn budget · 82% bloat · 63% checklist tax · 0 LLM tok</p>
         </div>
         <div class="stat-card">
-          <p class="stat-value">6 / 6</p>
-          <p class="stat-label">Scaffolding Overhead Paradox</p>
-          <p class="stat-detail">Lean <code>session_only</code> beats monolithic <code>h_r2</code> on every model</p>
+          <p class="stat-value">93.1%</p>
+          <p class="stat-label">0-token <code>fix</code> uncached recovery</p>
+          <p class="stat-detail">7.41ms vs causal <code>prune</code> across N = 3 real repos (52.4% dur · 59.2% gross)</p>
         </div>
       </div>
     </section>
 
-    <!-- Interactive 3-Step Workflow Funnel -->
+    <!-- Interactive 5-Step Closed-Loop Workflow Tabs -->
     <section id="workflow" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Three-step loop: from zero-cost lint to verified causal pruning.</h2>
+          <h2>Five-step closed loop: <code>lint</code> → <code>fix</code> → <code>sync</code> → <code>mine</code> → <code>prune</code>.</h2>
           <p class="section-lead">
-            Every command runs read-only against your repository using isolated temporary snapshots and pure Python 3.11+ standard library.
+            Start with zero-token static checks and deterministic fixes, keep multi-tool instruction files in sync in CI, then mine real git regressions to causally prune subtle runtime traps.
           </p>
         </div>
 
         <div class="workflow-shell">
-          <div class="workflow-tablist" role="tablist" aria-label="agentmd three-step workflow">
+          <div class="workflow-tablist" role="tablist" aria-label="agentmd five-step closed-loop workflow">
             <button
               type="button"
               role="tab"
@@ -246,8 +249,38 @@
             >
               <span class="step-num">01</span>
               <span class="step-meta">
-                <strong>agentmd lint</strong>
-                <span>0 tokens · 1.6–7.0ms</span>
+                <strong>lint</strong>
+                <span>0 tok · ~1.6ms</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-fix"
+              class="workflow-tab"
+              aria-selected="false"
+              aria-controls="panel-fix"
+              tabindex="-1"
+            >
+              <span class="step-num">02</span>
+              <span class="step-meta">
+                <strong>fix</strong>
+                <span>0 tok · 7.41ms</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-sync"
+              class="workflow-tab"
+              aria-selected="false"
+              aria-controls="panel-sync"
+              tabindex="-1"
+            >
+              <span class="step-num">03</span>
+              <span class="step-meta">
+                <strong>sync</strong>
+                <span>4 tools · CI gate</span>
               </span>
             </button>
             <button
@@ -259,10 +292,10 @@
               aria-controls="panel-mine"
               tabindex="-1"
             >
-              <span class="step-num">02</span>
+              <span class="step-num">04</span>
               <span class="step-meta">
-                <strong>agentmd mine</strong>
-                <span>Dual-invariant git miner</span>
+                <strong>mine</strong>
+                <span>Dual-invariant git</span>
               </span>
             </button>
             <button
@@ -274,27 +307,28 @@
               aria-controls="panel-prune"
               tabindex="-1"
             >
-              <span class="step-num">03</span>
+              <span class="step-num">05</span>
               <span class="step-meta">
-                <strong>agentmd prune</strong>
-                <span>Causal LOO + greedy restore</span>
+                <strong>prune</strong>
+                <span>Causal LOO + restore</span>
               </span>
             </button>
           </div>
 
+          <!-- 01 LINT -->
           <div id="panel-lint" class="workflow-panel" role="tabpanel" aria-labelledby="tab-lint">
             <div class="panel-grid">
               <div class="panel-info">
                 <h3>Instant static linter for agent instruction files</h3>
                 <p>
-                  Scans <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>,
+                  Audits <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>,
                   <code>.cursor/rules/*.mdc</code>, and <code>.github/copilot-instructions.md</code> against 8 fenced-code-block-aware rules
                   (<code>AMD001–AMD008</code>).
                 </p>
                 <ul class="detail-list">
-                  <li><strong>Cost &amp; Speed:</strong> 0 tokens ($0 API spend); verified <code>1.6ms</code> on <code>tech-sentiment-radar</code> and <code>6.5ms–7.0ms</code> on self quickstart.</li>
-                  <li><strong>Empirical Rules:</strong> Catches Checklist Tax phrases (<code>AMD002</code>), generic LLM filler (<code>AMD003</code>), stale paths (<code>AMD004</code>), missing turn-budget guardrails (<code>AMD007</code>), and peer-file contradictions (<code>AMD008</code>).</li>
-                  <li><strong>CI Outputs:</strong> Emits <code>text</code>, <code>markdown</code>, <code>json</code>, or <code>sarif</code> (v2.1.0) with deterministic <code>0–100</code> health scoring and <code>--fail-on none|warning|error</code>.</li>
+                  <li><strong>Cost &amp; Speed:</strong> 0 LLM tokens ($0 spend); ~1.6ms on <code>tech-sentiment-radar</code> and 6.5–7.0ms on self quickstart.</li>
+                  <li><strong>Empirical Rules:</strong> Flags prompt bloat (<code>AMD001</code>), Checklist Tax (<code>AMD002</code>, 100% causal precision), filler (<code>AMD003</code>), broken commands (<code>AMD005</code>), duplication (<code>AMD006</code>), missing turn budgets (<code>AMD007</code>), and contradictions (<code>AMD008</code>).</li>
+                  <li><strong>CI &amp; Pre-Commit Native:</strong> Emits <code>--format github</code> annotations, <code>sarif</code> (v2.1.0), <code>json</code>, <code>markdown</code>, or <code>text</code>, plus ready-to-use <code>.pre-commit-hooks.yaml</code>.</li>
                 </ul>
                 <div class="snippet-wrap">
                   <div class="snippet-head">
@@ -302,7 +336,9 @@
                     <span id="copy-status-lint" class="copy-status" role="status" aria-live="polite"></span>
                   </div>
                   <div class="cli-bar cli-bar-compact">
-                    <code id="cmd-lint" class="cli-code">agentmd lint . --format sarif --fail-on warning</code>
+                    <div class="cli-code-wrap">
+                      <code id="cmd-lint" class="cli-code">agentmd lint . --format github --fail-on warning</code>
+                    </div>
                     <button type="button" class="btn-copy" data-copy-target="cmd-lint" data-status-target="copy-status-lint">Copy</button>
                   </div>
                 </div>
@@ -312,31 +348,131 @@
                   <span class="terminal-title">Captured output · examples/quickstart/AGENTS.md</span>
                   <span class="status-pill status-cut">Tax Risk: HIGH</span>
                 </div>
-                <pre class="terminal-pre"><code>agentmd lint | 1 file · 1,002 chars (~250 tok) | 7.0ms
+                <div class="terminal-body">
+                  <pre class="terminal-pre"><code>agentmd lint | 1 file · 1,002 chars (~250 tok) | 7.0ms
 Health: 75/100 (C)  ███████████████░░░░░  Tax Risk: HIGH
 
   Findings (5: 0 error, 3 warning, 2 info)
-    L9   [WARN] AMD002 (checklist-tax)  'every file in the directory'
-    L10  [WARN] AMD002 (checklist-tax)  'line by line'
-    L13  [WARN] AMD002 (checklist-tax)  'Double-check every comment'
+    L9   [WARN] AMD002 (checklist-tax) 'every file in directory'
+    L10  [WARN] AMD002 (checklist-tax) 'line by line'
+    L13  [WARN] AMD002 (checklist-tax) 'Double-check every comment'
     L1   [INFO] AMD007 (missing-turn-budget)
     L16  [INFO] AMD003 (generic-boilerplate)</code></pre>
+                </div>
               </div>
             </div>
           </div>
 
+          <!-- 02 FIX -->
+          <div id="panel-fix" class="workflow-panel" role="tabpanel" aria-labelledby="tab-fix" hidden>
+            <div class="panel-grid">
+              <div class="panel-info">
+                <h3>Deterministic, fence-aware, 0-token auto-fixer</h3>
+                <p>
+                  Rewrites prose safely outside fenced code blocks with 100% idempotency: defaults to <code>--dry-run</code>
+                  with unified diff preview, supports atomic <code>--write</code> and selective <code>--rules</code>.
+                </p>
+                <ul class="detail-list">
+                  <li><strong>Live Real-Repo Proof:</strong> Runs in <code>7.41ms</code> total across N = 3 real repos, recovering <strong>93.1%</strong> of causal <code>prune</code>'s uncached token savings (52.4% duration) and beating <code>prune</code> on <code>2nd-cam</code> (-40.5% unc, -38.6% dur).</li>
+                  <li><strong>Safe Scope:</strong> Strips clear <code>AMD002</code> boilerplate bullets, <code>AMD003</code> filler, <code>AMD006</code> intra-file duplicates, and appends a compact <code>AMD007</code> Turn Budget guardrail.</li>
+                  <li><strong>Honest Caveat:</strong> Across the 100-repo Wild OSS corpus, appending the ~287-char <code>AMD007</code> block pushed <strong>11 files</strong> across the 3,000-char <code>AMD001</code> threshold (5 across 6,000); pair with <code>prune</code> on already-bloated files.</li>
+                </ul>
+                <div class="snippet-wrap">
+                  <div class="snippet-head">
+                    <span>CLI Command</span>
+                    <span id="copy-status-fix" class="copy-status" role="status" aria-live="polite"></span>
+                  </div>
+                  <div class="cli-bar cli-bar-compact">
+                    <div class="cli-code-wrap">
+                      <code id="cmd-fix" class="cli-code">agentmd fix . --dry-run</code>
+                    </div>
+                    <button type="button" class="btn-copy" data-copy-target="cmd-fix" data-status-target="copy-status-fix">Copy</button>
+                  </div>
+                </div>
+              </div>
+              <div class="terminal-preview" aria-label="Captured agentmd fix dry-run output">
+                <div class="terminal-bar">
+                  <span class="terminal-title">Captured output · examples/quickstart/AGENTS.md</span>
+                  <span class="status-pill status-pass">75/C → 100/A · Idempotent</span>
+                </div>
+                <div class="terminal-body">
+                  <pre class="terminal-pre"><code>agentmd fix [DRY-RUN] | examples/quickstart/AGENTS.md
+  Score:  75/100 (C) -&gt; 100/100 (A) | Tax Risk: HIGH -&gt; LOW
+  Size:   1,002 -&gt; 643 chars (+35.8% saved) | ~250 -&gt; ~161 tok
+  Issues: 5 -&gt; 0 | Fixed: AMD002, AMD003 | Idempotent: yes
+
+Applied Fixes (4):
+  - L9  [AMD002] Removed checklist-tax ('every file...')
+  - L10 [AMD002] Removed checklist-tax ('line by line')
+  - L13 [AMD002] Removed checklist-tax ('audit every comment')
+  - L16 [AMD003] Removed generic boilerplate filler</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 03 SYNC -->
+          <div id="panel-sync" class="workflow-panel" role="tabpanel" aria-labelledby="tab-sync" hidden>
+            <div class="panel-grid">
+              <div class="panel-info">
+                <h3>Single-source multi-tool instruction sync &amp; CI drift gate</h3>
+                <p>
+                  Compiles one canonical <code>AGENTS.md</code> into <code>CLAUDE.md</code>, <code>GEMINI.md</code>,
+                  <code>.cursor/rules/agentmd.mdc</code>, and <code>.github/copilot-instructions.md</code> inside managed
+                  SHA-256 marker blocks while preserving user notes outside the markers.
+                </p>
+                <ul class="detail-list">
+                  <li><strong>Eliminates Wild Drift:</strong> Directly resolves the <strong>38/38 (100%)</strong> multi-tool prose divergence measured in our 100-repo Wild OSS audit.</li>
+                  <li><strong>Frontmatter &amp; Note Safe:</strong> Preserves YAML frontmatter in Cursor <code>.mdc</code> rules and leaves custom tool-specific notes outside <code>&lt;!-- agentmd:sync:start --&gt;</code> untouched.</li>
+                  <li><strong>CI Drift Gate:</strong> Run <code>agentmd sync --all --check</code> in GitHub Actions or <code>.pre-commit-hooks.yaml</code> (<code>agentmd-sync-check</code>) to fail PRs on stale peer files.</li>
+                </ul>
+                <div class="snippet-wrap">
+                  <div class="snippet-head">
+                    <span>CLI Command</span>
+                    <span id="copy-status-sync" class="copy-status" role="status" aria-live="polite"></span>
+                  </div>
+                  <div class="cli-bar cli-bar-compact">
+                    <div class="cli-code-wrap">
+                      <code id="cmd-sync" class="cli-code">agentmd sync --all --write &amp;&amp; agentmd sync --all --check</code>
+                    </div>
+                    <button type="button" class="btn-copy" data-copy-target="cmd-sync" data-status-target="copy-status-sync">Copy</button>
+                  </div>
+                </div>
+              </div>
+              <div class="terminal-preview" aria-label="Captured agentmd sync dry-run output">
+                <div class="terminal-bar">
+                  <span class="terminal-title">Captured output · agentmd sync --dry-run</span>
+                  <span class="status-pill status-keep">SHA-256 Managed Blocks</span>
+                </div>
+                <div class="terminal-body">
+                  <pre class="terminal-pre"><code>agentmd sync [DRY-RUN] | source=AGENTS.md | sha256=35dacee6e352
+  - claude   CLAUDE.md                        [would_create]
+  - gemini   GEMINI.md                        [would_create]
+  - cursor   .cursor/rules/agentmd.mdc        [would_create]
+  - copilot  .github/copilot-instructions.md  [would_create]
+
+&lt;!-- agentmd:sync:start source=AGENTS.md sha256=35dacee6... --&gt;
+  # Canonical AGENTS.md body synced identically across tools
+&lt;!-- agentmd:sync:end --&gt;
+  (User-authored notes outside markers are preserved verbatim)</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 04 MINE -->
           <div id="panel-mine" class="workflow-panel" role="tabpanel" aria-labelledby="tab-mine" hidden>
             <div class="panel-grid">
               <div class="panel-info">
                 <h3>Dual-invariant git regression task miner</h3>
                 <p>
                   Eliminates manual benchmark authoring by scanning recent non-merge commits, isolating test-only patches onto
-                  <code>&lt;sha&gt;~1</code>, and verifying both invariants inside temporary workspaces.
+                  <code>&lt;sha&gt;~1</code>, and verifying both invariants inside isolated temporary workspaces.
                 </p>
                 <ul class="detail-list">
                   <li><strong>Strict Dual Invariants:</strong> Accepts a commit only if <code>&lt;sha&gt;~1 + test.patch</code> FAILS and <code>&lt;sha&gt;</code> PASSES under your repo's real test runner.</li>
                   <li><strong>Leak-Safe Splits:</strong> Generates non-spoiler task prompts (never exposing source diffs) with balanced <code>train</code> and <code>heldout</code> assignments into Schema <code>1.0</code> <code>tasks.json</code>.</li>
-                  <li><strong>Verified Timings:</strong> <code>1.66s</code> on <code>tech-sentiment-radar</code> (1 verified bugfix from 10 commits); <code>131.9s</code> on <code>agentmd</code> self (3 tasks: 2 train / 1 held-out from 16 commits).</li>
+                  <li><strong>Verified Timings:</strong> <code>1.66s</code> on <code>tech-sentiment-radar</code> (1 bugfix), <code>5.32s</code> on <code>2nd-cam</code> (4 <code>pytest</code> tasks), and <code>131.9s</code> on <code>agentmd</code> self (3 tasks: 2 train / 1 held-out).</li>
                 </ul>
                 <div class="snippet-wrap">
                   <div class="snippet-head">
@@ -344,42 +480,47 @@ Health: 75/100 (C)  ███████████████░░░░░
                     <span id="copy-status-mine" class="copy-status" role="status" aria-live="polite"></span>
                   </div>
                   <div class="cli-bar cli-bar-compact">
-                    <code id="cmd-mine" class="cli-code">agentmd mine --repo . --limit 6 --out .agentmd/mined</code>
+                    <div class="cli-code-wrap">
+                      <code id="cmd-mine" class="cli-code">agentmd mine --repo . --limit 6 --out .agentmd/mined</code>
+                    </div>
                     <button type="button" class="btn-copy" data-copy-target="cmd-mine" data-status-target="copy-status-mine">Copy</button>
                   </div>
                 </div>
               </div>
               <div class="terminal-preview" aria-label="Captured agentmd mine output">
                 <div class="terminal-bar">
-                  <span class="terminal-title">Captured output · tech-sentiment-radar</span>
-                  <span class="status-pill status-pass">Verified · 1.66s</span>
+                  <span class="terminal-title">Captured output · tech-sentiment-radar &amp; 2nd-cam</span>
+                  <span class="status-pill status-pass">Verified · 1.66s / 5.32s</span>
                 </div>
-                <pre class="terminal-pre"><code>agentmd mine | tech-sentiment-radar | verified | 1.66s
-Result: 1 task(s) accepted (1 train / 0 heldout) from 10 commits scanned.
-  Rejections: no_parent=1, no_source_changes=5, too_many_source_files=3
+                <div class="terminal-body">
+                  <pre class="terminal-pre"><code>agentmd mine | tech-sentiment-radar | verified | 1.66s
+Result: 1 task accepted (1 train / 0 heldout) from 10 commits.
+  Task ID                            Split  Commit
+  m01_ad1807f_polish_dashboard_uncli train  ad1807f
 
-  Task ID                            Split  Commit  Subject
-  m01_ad1807f_polish_dashboard_uncli train  ad1807f polish(dashboard)...
-
+agentmd mine | 2nd-cam | verified | 5.32s
+Result: 4 pytest tasks accepted (dual-invariant PASS).
 Manifest: .agentmd/mined/tasks.json
 Report:   .agentmd/mined/mine_report.md</code></pre>
+                </div>
               </div>
             </div>
           </div>
 
+          <!-- 05 PRUNE -->
           <div id="panel-prune" class="workflow-panel" role="tabpanel" aria-labelledby="tab-prune" hidden>
             <div class="panel-grid">
               <div class="panel-info">
                 <h3>Efficiency-parity causal section pruning (Algorithm 1)</h3>
                 <p>
-                  Evaluates leave-one-section-out ablations on your mined tasks across <code>agy</code>, <code>codex</code>,
-                  <code>claude</code>, <code>opencode</code>, <code>gemini</code>, or <code>custom</code> CLIs — cutting tax and dead weight
-                  behind a mandatory confirmation gate.
+                  Runs leave-one-section-out ablations on your mined tasks across <code>agy</code>, <code>codex</code>,
+                  <code>claude</code>, <code>opencode</code>, <code>gemini</code>, or <code>custom</code> CLIs, catching
+                  repo-specific runtime traps that conservative static rules intentionally leave alone.
                 </p>
                 <ul class="detail-list">
-                  <li><strong>Section Classification:</strong> Labels every non-pinned Markdown section as <code>KEEP_ACCURACY</code>, <code>KEEP_EFFICIENCY</code> (default <code>--efficiency-keep-pct 20.0</code>), <code>PRUNE_TAX</code>, or <code>PRUNE_DEAD_WEIGHT</code>.</li>
-                  <li><strong>Synergy Rescue (Greedy Restore):</strong> If dropping two sections jointly regresses accuracy or degrades tokens/duration by &ge; 20%, bounded greedy restore (up to <code>R_max = 2</code>) automatically recovers them.</li>
-                  <li><strong>Zero-Regression Gate:</strong> Never overwrites source files unless <code>--in-place</code> is set AND the confirmation pass exits with 0 regressions.</li>
+                  <li><strong>Four-Way Labels:</strong> Classifies every non-pinned section as <code>KEEP_ACCURACY</code>, <code>KEEP_EFFICIENCY</code> (<code>--efficiency-keep-pct 20.0</code>), <code>PRUNE_TAX</code>, or <code>PRUNE_DEAD_WEIGHT</code>.</li>
+                  <li><strong>Synergy Rescue + Zero-Regression:</strong> Bounded greedy restore (<code>R_max = 2</code>) rescues section interactions; never writes <code>--in-place</code> unless confirmation passes with 0 regressions.</li>
+                  <li><strong>Catches Runtime Traps:</strong> Rescues <code>agy-rsi-lab</code> (<strong>0% → 25%</strong> acc, -43.6% gross) by cutting an expensive 134s pre-edit test suite step; cuts <code>tech-sentiment-radar</code> -72.4% chars (-13.4% dur in <code>prune-agy-v2</code>).</li>
                 </ul>
                 <div class="snippet-wrap">
                   <div class="snippet-head">
@@ -387,27 +528,29 @@ Report:   .agentmd/mined/mine_report.md</code></pre>
                     <span id="copy-status-prune" class="copy-status" role="status" aria-live="polite"></span>
                   </div>
                   <div class="cli-bar cli-bar-compact">
-                    <code id="cmd-prune" class="cli-code">agentmd prune --tasks .agentmd/mined/tasks.json --driver agy --strategy leave-one-out --efficiency-keep-pct 20.0</code>
+                    <div class="cli-code-wrap">
+                      <code id="cmd-prune" class="cli-code">agentmd prune --tasks .agentmd/mined/tasks.json --driver codex --strategy leave-one-out</code>
+                    </div>
                     <button type="button" class="btn-copy" data-copy-target="cmd-prune" data-status-target="copy-status-prune">Copy</button>
                   </div>
                 </div>
               </div>
               <div class="terminal-preview" aria-label="Captured agentmd prune summary">
                 <div class="terminal-bar">
-                  <span class="terminal-title">Live result · tech-sentiment-radar (n=4)</span>
-                  <span class="status-pill status-pass">0 regressions</span>
+                  <span class="terminal-title">Live result · agy-rsi-lab &amp; radar (Algorithm 1)</span>
+                  <span class="status-pill status-pass">0% → 25% rescue</span>
                 </div>
-                <pre class="terminal-pre"><code>agentmd prune (leave-one-out) | AGENTS.md | driver=agy | 4 tasks x 1
-Size      3,328 -&gt; 920 chars   (-72.4%)
-Duration  57.14s -&gt; 49.47s     (-13.4%)
-Tokens    49,860 -&gt; 50,838     (+2.0%)
-Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
+                <div class="terminal-body">
+                  <pre class="terminal-pre"><code># agy-rsi-lab (4 mined tasks · 134s pre-edit suite tax)
+Size      2,118 -&gt; 1,133 chars   (-46.5%)
+Accuracy  0.0%  -&gt; 25.0%         (+25.0pp timeout rescue)
+Gross tok 564.2k -&gt; 318.1k       (-43.6%) | Dur -19.8%
+  pruned  s02_mandatory_pre_edit_audit (985 chars · PRUNE_TAX)
 
-  kept      s00_preamble                    (43 chars)
-  restored  s01_repo_invariants             (459 chars)
-  restored  s02_turn_budget                 (418 chars)
-  pruned    s03_sequential_audit_checklist  (1,522 chars · PRUNE_TAX)
-  pruned    s04_generic_boilerplate         (886 chars · DEAD_WEIGHT)</code></pre>
+# tech-sentiment-radar (prune-agy-v2 · 4 tasks, restores=2)
+Size      3,328 -&gt; 920 chars     (-72.4%) | Pass 4/4 (100%)
+Duration  57.14s -&gt; 49.47s       (-13.4%) | in_place=False</code></pre>
+                </div>
               </div>
             </div>
           </div>
@@ -415,29 +558,30 @@ Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
       </div>
     </section>
 
-    <!-- Interactive 5-Figure Evidence Gallery -->
+    <!-- Interactive 6-Figure Vector Gallery -->
     <section id="figures" class="section section-alt">
       <div class="container">
         <div class="section-header">
-          <h2>Five empirical Okabe-Ito figures behind the pruning laws.</h2>
+          <h2>Six empirical Okabe-Ito vector figures from Paper v2.1.</h2>
           <p class="section-lead">
-            Exact vector SVGs generated directly from <code>all_metrics_digest_v2.json</code> (Paper v2.0). Select any figure to inspect causal ablations, cross-family transfer, and mechanistic telemetry.
+            Exact byte-for-byte SVGs generated directly from <code>all_metrics_digest_v21.json</code>. Select any figure to inspect causal ablations, symmetric 6 × 4 × 20 transfer, mechanistic turns/KV-cache telemetry, and Wild OSS / multi-repo validation.
           </p>
         </div>
 
         <div class="figure-controls" role="group" aria-label="Select research figure">
-          <button type="button" class="pill-btn is-active" data-fig-index="0" aria-pressed="true">Fig 1 · Causal Ablation</button>
-          <button type="button" class="pill-btn" data-fig-index="1" aria-pressed="false">Fig 2 · 5×4×20 Matrix</button>
+          <button type="button" class="pill-btn is-active" data-fig-index="0" aria-pressed="true">Fig 1 · Ablation</button>
+          <button type="button" class="pill-btn" data-fig-index="1" aria-pressed="false">Fig 2 · 5×4×20 AGY</button>
           <button type="button" class="pill-btn" data-fig-index="2" aria-pressed="false">Fig 3 · Checklist Tax</button>
-          <button type="button" class="pill-btn" data-fig-index="3" aria-pressed="false">Fig 4 · Cross-Runtime &amp; Headroom</button>
-          <button type="button" class="pill-btn" data-fig-index="4" aria-pressed="false">Fig 5 · Turns &amp; KV-Cache</button>
+          <button type="button" class="pill-btn" data-fig-index="3" aria-pressed="false">Fig 4 · Codex &amp; Headroom</button>
+          <button type="button" class="pill-btn" data-fig-index="4" aria-pressed="false">Fig 5 · Turns &amp; Cache</button>
+          <button type="button" class="pill-btn" data-fig-index="5" aria-pressed="false">Fig 6 · Wild &amp; fix/prune</button>
         </div>
 
         <div class="figure-stage">
           <div class="figure-stage-head">
             <div>
               <h3 id="fig-title" class="figure-title">Figure 1: Six-Variant Causal Surface Ablation</h3>
-              <p id="fig-meta" class="figure-meta">Figure 1 of 5 · hard_v2 (n = 20, Gemini Carbon)</p>
+              <p id="fig-meta" class="figure-meta">Figure 1 of 6 · hard_v2 (n = 20, Gemini Carbon)</p>
             </div>
             <div class="figure-nav-actions">
               <button type="button" id="fig-prev" class="btn btn-secondary btn-sm" aria-label="Previous figure">← Prev</button>
@@ -458,7 +602,7 @@ Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
             <img
               id="fig-img"
               src="./figures/fig1_causal_ablation_n20.svg"
-              alt="Six-variant causal surface ablation on Gemini Carbon (hard_v2, n=20): Session Only lifts accuracy from 45% to 85% (+40.0pp), cuts tokens by 50.5%, and cuts duration by 33.2%."
+              alt="Six-variant causal surface ablation on Gemini Carbon (hard_v2, n=20): Session Only lifts accuracy from 45% to 85% (+40.0pp), cuts uncached tokens by 50.5%, and cuts duration by 33.2%."
               width="1180"
               height="445"
               loading="eager"
@@ -469,7 +613,7 @@ Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
           <div class="figure-caption-row">
             <p id="fig-caption" class="figure-caption">
               Isolating only the 2.7 KB workflow protocol (<code>Session Only</code>) captures nearly the entire accuracy jump
-              (45.0% → 85.0%, +40.0pp, <em>p</em><sub>H</sub> = 0.0308) and delivers the largest token (-50.5%) and duration (-33.2%) cuts —
+              (45.0% → 85.0%, +40.0pp, <em>p</em><sub>H</sub> = 0.0308) and delivers the largest uncached token (-50.5%) and duration (-33.2%) cuts,
               solving 11/12 (91.7%) strictly out-of-distribution tasks (<code>hh09–hh20</code>) authored after <code>h_r2</code> was frozen.
             </p>
             <p id="fig-takeaway" class="figure-takeaway">
@@ -480,13 +624,13 @@ Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
       </div>
     </section>
 
-    <!-- Responsive Benchmark Matrix -->
+    <!-- Symmetric 6x4x20 Benchmark Matrix -->
     <section id="benchmarks" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Symmetric 5 × 4 × 20 matrix plus OpenAI Codex CLI (n = 8).</h2>
+          <h2>Symmetric 6 × 4 × 20 normalized benchmark matrix (480 held-out runs).</h2>
           <p class="section-lead">
-            Cross-family and cross-runtime held-out results using task-level paired permutation tests, Holm-Bonferroni FWER control, and Cliff's &delta; — zero re-evolution across target models.
+            Zero-shot transfer across 6 models, 3 families (Gemini, Claude, OpenAI Codex), and 2 independent runtimes (<code>agy</code>, <code>codex</code>) under exact normalized uncached / cached / gross decomposition and Holm-Bonferroni FWER control.
           </p>
         </div>
 
@@ -494,214 +638,356 @@ Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
           <div class="filter-group" role="group" aria-label="Filter benchmark models">
             <button type="button" class="pill-btn is-active" data-filter="all" aria-pressed="true">All Models</button>
             <button type="button" class="pill-btn" data-filter="gemini" aria-pressed="false">Gemini (n=20)</button>
-            <button type="button" class="pill-btn" data-filter="claude" aria-pressed="false">Claude (n=20 &amp; n=8)</button>
-            <button type="button" class="pill-btn" data-filter="codex" aria-pressed="false">Codex CLI (n=8)</button>
+            <button type="button" class="pill-btn" data-filter="claude" aria-pressed="false">Claude (n=20)</button>
+            <button type="button" class="pill-btn" data-filter="codex" aria-pressed="false">Codex (n=20)</button>
           </div>
           <p id="table-count" class="table-count" role="status" aria-live="polite">Showing 7 of 7 evaluations</p>
         </div>
 
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Cross-model benchmark comparison table">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Symmetric 6 by 4 by 20 normalized benchmark comparison table">
           <table class="data-table">
             <caption>
-              Held-out evaluation across 6 models, 3 families (Gemini, Claude, OpenAI Codex), and 2 runtimes (<code>agy</code>, <code>codex</code>).
+              Complete symmetric 6 × 4 × 20 matrix on <code>hard_v2</code> (n = 20) plus zero-timeout strictly OOD Codex split (<code>hh09–hh20</code>, n = 12, 48/48 SUCCESS).
             </caption>
             <thead>
               <tr>
-                <th scope="col">Model (Family / Runtime)</th>
-                <th scope="col">Suite (n)</th>
-                <th scope="col">Seed Baseline (Acc · Tok · Dur)</th>
-                <th scope="col">Textbook vs Seed (Tok / Dur)</th>
-                <th scope="col">Session Only vs Seed (Acc · Tok · Dur)</th>
-                <th scope="col">Evolved vs Session Only (Tok Overhead)</th>
+                <th scope="col">Model (Runtime · Split)</th>
+                <th scope="col">Seed Baseline (Acc · Unc · Cache · Gross · Dur)</th>
+                <th scope="col">Textbook vs Seed (Gross / Dur)</th>
+                <th scope="col">Session Only vs Seed (Acc · Norm. Unc · Cache · Gross · Dur · p<sub>H</sub>)</th>
+                <th scope="col">Evolved vs Session Only (Norm. Unc Overhead)</th>
               </tr>
             </thead>
             <tbody id="benchmark-tbody">
               <tr data-family="gemini">
                 <th scope="row">
-                  <strong>Gemini Carbon</strong>
-                  <span class="cell-sub">Gemini · <code>agy</code></span>
+                  <strong>Gemini 4 Carbon</strong>
+                  <span class="cell-sub"><code>agy</code> · <code>hard_v2</code> (n=20)</span>
                 </th>
-                <td><code>hard_v2</code> (20)</td>
-                <td class="num">45% · 69.7k · 177.0s</td>
-                <td class="num">-15.7% / <span class="val-tax">+1.9%</span></td>
-                <td class="num"><strong>85%</strong> (+40.0pp) · <span class="val-good">-50.5%</span> · <span class="val-good">-33.2%</span></td>
-                <td class="num"><span class="val-tax">+5.5k / task</span> <span class="cell-sub">(40.0k vs 34.5k)</span></td>
+                <td class="num">45% · 1.39M · 5.27M · 6.66M · 3,540s</td>
+                <td class="num"><span class="val-tax">+6.0%</span> / <span class="val-tax">+1.9%</span> <span class="cell-sub">Cache +11.7%</span></td>
+                <td class="num">
+                  <strong>85%</strong> (+40.0pp) · <span class="val-good">-50.5%</span> unc · <span class="val-good">-44.6%</span> cache · <span class="val-good">-45.9%</span> gross · <span class="val-good">-33.2%</span> dur
+                  <span class="cell-sub">p<sub>H</sub>=0.0003 unc/dur · p<sub>H</sub>=0.0308 acc</span>
+                </td>
+                <td class="num"><span class="val-tax">+15.9%</span> <span class="cell-sub">(+5.5k/task · 799k vs 689k)</span></td>
               </tr>
               <tr data-family="gemini">
                 <th scope="row">
-                  <strong>Gemini Helium</strong>
-                  <span class="cell-sub">Gemini · <code>agy</code></span>
+                  <strong>Gemini 4 Helium</strong>
+                  <span class="cell-sub"><code>agy</code> · <code>hard_v2</code> (n=20)</span>
                 </th>
-                <td><code>hard_v2</code> (20)</td>
-                <td class="num">85% · 46.7k · 37.9s</td>
-                <td class="num">-20.6% / <span class="val-tax">+34.4%</span></td>
-                <td class="num"><strong>95%</strong> (+10.0pp) · <span class="val-good">-34.9%</span> · -9.1%</td>
-                <td class="num"><span class="val-tax">+0.8k / task</span> <span class="cell-sub">(31.2k vs 30.4k)</span></td>
+                <td class="num">85% · 934k · 2.42M · 3.36M · 758s</td>
+                <td class="num"><span class="val-tax">+6.9%</span> / <span class="val-tax">+34.4%</span> <span class="cell-sub">Cache +17.5%</span></td>
+                <td class="num">
+                  <strong>95%</strong> (+10.0pp) · <span class="val-good">-34.9%</span> unc · -10.4% cache · <span class="val-good">-17.2%</span> gross · -9.1% dur
+                  <span class="cell-sub">p<sub>H</sub>=0.0003 unc · p<sub>H</sub>=0.1084 dur</span>
+                </td>
+                <td class="num"><span class="val-tax">+2.8%</span> <span class="cell-sub">(+0.8k/task · 625k vs 608k)</span></td>
               </tr>
               <tr data-family="gemini">
                 <th scope="row">
-                  <strong>Gemini Hydrogen</strong>
-                  <span class="cell-sub">Gemini · <code>agy</code></span>
+                  <strong>Gemini 4 Hydrogen</strong>
+                  <span class="cell-sub"><code>agy</code> · <code>hard_v2</code> (n=20)</span>
                 </th>
-                <td><code>hard_v2</code> (20)</td>
-                <td class="num">95% · 49.4k · 47.4s</td>
-                <td class="num">-18.6% / <span class="val-tax">+8.1%</span></td>
-                <td class="num">90% (-5.0pp) · <span class="val-good">-38.7%</span> · <span class="val-good">-19.0%</span></td>
-                <td class="num"><span class="val-tax">+2.1k / task</span> <span class="cell-sub">(32.4k vs 30.3k)</span></td>
+                <td class="num">95% · 989k · 3.09M · 4.08M · 949s</td>
+                <td class="num"><span class="val-tax">+15.0%</span> / <span class="val-tax">+8.1%</span> <span class="cell-sub">Cache +25.7%</span></td>
+                <td class="num">
+                  90% (-5.0pp) · <span class="val-good">-38.7%</span> unc · <span class="val-good">-24.4%</span> cache · <span class="val-good">-27.8%</span> gross · <span class="val-good">-19.0%</span> dur
+                  <span class="cell-sub">p<sub>H</sub>=0.0003 unc · p<sub>H</sub>=0.0098 dur</span>
+                </td>
+                <td class="num"><span class="val-tax">+6.8%</span> <span class="cell-sub">(+2.1k/task · 647k vs 606k)</span></td>
               </tr>
               <tr data-family="gemini">
                 <th scope="row">
-                  <strong>Gemini Neon</strong>
-                  <span class="cell-sub">Gemini · <code>agy</code></span>
+                  <strong>Gemini 4 Neon</strong>
+                  <span class="cell-sub"><code>agy</code> · <code>hard_v2</code> (n=20)</span>
                 </th>
-                <td><code>hard_v2</code> (20)</td>
-                <td class="num">100% · 50.4k · 89.8s</td>
-                <td class="num">-8.6% / <span class="val-tax">+9.1%</span></td>
-                <td class="num"><strong>100%</strong> (+0.0pp) · <span class="val-good">-31.6%</span> · <span class="val-good">-11.9%</span></td>
-                <td class="num"><span class="val-tax">+2.9k / task</span> <span class="cell-sub">(37.3k vs 34.4k)</span></td>
+                <td class="num">100% · 1.01M · 2.96M · 3.96M · 1,795s</td>
+                <td class="num"><span class="val-tax">+7.9%</span> / <span class="val-tax">+9.1%</span> <span class="cell-sub">p<sub>H</sub>=0.0168 dur · Cache +13.6%</span></td>
+                <td class="num">
+                  <strong>100%</strong> (+0.0pp) · <span class="val-good">-31.6%</span> unc · <span class="val-good">-19.3%</span> cache · <span class="val-good">-22.5%</span> gross · <span class="val-good">-11.9%</span> dur
+                  <span class="cell-sub">p<sub>H</sub>=0.0003 unc · p<sub>H</sub>=0.0027 dur</span>
+                </td>
+                <td class="num"><span class="val-tax">+8.4%</span> <span class="cell-sub">(+2.9k/task · 747k vs 689k)</span></td>
               </tr>
               <tr data-family="claude">
                 <th scope="row">
                   <strong>Claude Sonnet 5.5</strong>
-                  <span class="cell-sub">Claude · <code>agy</code></span>
+                  <span class="cell-sub"><code>agy</code> · <code>hard_v2</code> (n=20)</span>
                 </th>
-                <td><code>hard_v2</code> (20)</td>
-                <td class="num">90% · 41.5k · 47.3s</td>
-                <td class="num"><span class="val-tax">+12.2%</span> / <span class="val-tax">+13.9%</span></td>
-                <td class="num"><strong>90%</strong> (11/12 OOD) · -2.6% (<span class="val-good">-13.2% vs TB</span>, -53.0% CI) · -10.2% (<span class="val-good">-21.1% vs TB</span>)</td>
-                <td class="num"><span class="val-tax">+2.86k / task</span> <span class="cell-sub">(43.3k vs 40.4k, p=0.0003; 100% acc)</span></td>
-              </tr>
-              <tr data-family="claude">
-                <th scope="row">
-                  <strong>Claude Sonnet 5.5</strong>
-                  <span class="cell-sub">Claude · <code>agy</code></span>
-                </th>
-                <td><code>hard</code> (8)</td>
-                <td class="num">87.5% · 41.5k · 50.6s</td>
-                <td class="num"><span class="val-tax">+25.1%</span> / <span class="val-tax">+34.2%</span></td>
-                <td class="num"><strong>100%</strong> (+12.5pp) · +1.0% (<span class="val-good">-19.3% vs TB</span>) · -2.3% (<span class="val-good">-27.2% vs TB</span>)</td>
-                <td class="num"><span class="val-tax">+5.0k / task</span> <span class="cell-sub">(46.9k vs 41.9k; +13.1% vs seed)</span></td>
+                <td class="num">90% · 830k · 2.27M · 3.10M · 946s</td>
+                <td class="num"><span class="val-tax">+4.0%</span> (<span class="val-tax">+12.2% unc</span>) / <span class="val-tax">+13.9%</span> <span class="cell-sub">p<sub>H</sub>=0.0036 unc · Cache +1.1%</span></td>
+                <td class="num">
+                  <strong>90%</strong> (11/12 OOD) · -2.6% unc (<span class="val-good">-13.2% vs TB</span>) · +1.8% cache · +0.6% gross · -10.2% (<span class="val-good">-21.1% vs TB</span>)
+                  <span class="cell-sub">vs TB: p<sub>H</sub>=0.0003 unc, p<sub>H</sub>=0.0120 dur · -53.0% CI</span>
+                </td>
+                <td class="num"><span class="val-tax">+7.1%</span> <span class="cell-sub">(+2.86k/task, p=0.0003; 100% acc)</span></td>
               </tr>
               <tr data-family="codex">
                 <th scope="row">
                   <strong>OpenAI Codex CLI*</strong>
-                  <span class="cell-sub">OpenAI · <code>codex</code></span>
+                  <span class="cell-sub"><code>codex</code> · <code>hard_v2</code> (n=20)</span>
                 </th>
-                <td><code>hard</code> (8)</td>
-                <td class="num">87.5% · 1.44M · 155.9s</td>
-                <td class="num">-6.8% (2/8 TO) / <span class="val-tax">+14.6%</span></td>
-                <td class="num"><strong>100%</strong> (8/8, 0 TO) · <span class="val-good">-57.0%</span> · <span class="val-good">-41.3%</span> (4.62 turns)</td>
-                <td class="num"><span class="val-tax">+165.2k / task</span> <span class="cell-sub">(+26.8%, 782k vs 617k; 100% acc)</span></td>
+                <td class="num">95% · 2.44M · 31.29M · 33.72M · 3,127s</td>
+                <td class="num"><span class="val-tax">+7.0%</span> / <span class="val-tax">+12.4%</span> <span class="cell-sub">p<sub>H</sub>=0.0024 dur · 2/20 TO</span></td>
+                <td class="num">
+                  <strong>100%</strong> (0 TO) · -0.9%<sup>†</sup> unc (&delta;=-0.90) · <span class="val-good">-67.5%</span> cache · <span class="val-good">-62.7%</span> gross · <span class="val-good">-43.6%</span> dur
+                  <span class="cell-sub">p<sub>H</sub>=0.0003 gross/cache/dur · 4.65 turns (-45.0%)</span>
+                </td>
+                <td class="num"><span class="val-tax">+2.6%</span> <span class="cell-sub">(p=0.0043, &delta;=+0.70; +18.6% gross)</span></td>
+              </tr>
+              <tr data-family="codex">
+                <th scope="row">
+                  <strong>OpenAI Codex OOD</strong>
+                  <span class="cell-sub"><code>codex</code> · <code>hh09–20</code> (n=12 · 48/48)</span>
+                </th>
+                <td class="num">100% · 1.55M · 20.68M · 22.23M · 1,880s</td>
+                <td class="num"><span class="val-tax">+14.2%</span> (<span class="val-tax">+3.7% unc</span>) / <span class="val-tax">+11.0%</span> <span class="cell-sub">p<sub>H</sub>=0.0068 unc · p<sub>H</sub>=0.0161 dur</span></td>
+                <td class="num">
+                  <strong>100%</strong> (0 TO) · <span class="val-good">-6.8%</span> unc (&delta;=-1.00) · <span class="val-good">-70.1%</span> cache · <span class="val-good">-65.7%</span> gross · <span class="val-good">-45.1%</span> dur
+                  <span class="cell-sub">p<sub>H</sub>=0.0015 unc/gross/dur · 56 vs 111 turns (-49.5%)</span>
+                </td>
+                <td class="num"><span class="val-tax">+2.7%</span> <span class="cell-sub">(p=0.0376 unc; +13.4% gross)</span></td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <aside class="metric-note" aria-label="Cross-runtime token metric disclosure">
-          <strong>*Metric Accounting Disclosure (<code>codex</code> vs. <code>agy</code>):</strong>
-          OpenAI Codex CLI (<code>codex exec --json</code>) reports <strong>gross cumulative <code>input_tokens</code> (including cached prefix reads)</strong>,
-          whereas <code>agy</code> reports <strong>uncached <code>total_tokens</code></strong> separately from <code>cache_read_tokens</code>.
-          Absolute token totals are therefore <strong>not directly comparable across runtimes</strong>; compare relative <code>%</code> deltas,
-          <code>p</code><sub>Holm</sub>, and Cliff's &delta; strictly within each runtime.
+        <aside class="metric-note" aria-label="Exact token normalization and Codex transport retry disclosure">
+          <p>
+            <strong>*(a) Exact Cross-Runtime Token Normalization (<code>codex</code> vs. <code>agy</code>):</strong>
+            In OpenAI Codex CLI (<code>codex exec --json</code>), <code>input_tokens</code> <em>includes</em> <code>cached_input_tokens</code>, so
+            <strong>Normalized Uncached</strong> = <code>(input - cached) + output + thinking</code> and <strong>Gross</strong> = logged total.
+            In <code>agy</code>, <code>total_tokens</code> is already uncached and <code>cache_read_tokens</code> is reported separately
+            (<strong>Gross</strong> = <code>uncached + cached</code>). Across <strong>6/6 models</strong>, <code>textbook_baseline</code> increases
+            duration (+1.9% to +34.4%), gross tokens (+4.0% to +15.0%), and output tokens (+6.6% to +12.7%), while monolithic <code>evolved</code>
+            adds normalized uncached overhead over lean <code>session_only</code> on <strong>6/6 models</strong>.
+          </p>
+          <p>
+            <strong><sup>†</sup>(b) Codex 3-Task OS TCP-Reset Retry &amp; Timeout Sum Disclosure:</strong>
+            Transport-clean Codex n = 20 replaces 3 simultaneous OS TCP reset errors (<code>hh09..hh11</code> under <code>session_only</code>, identical harness hash).
+            In completely untouched raw logs (74 SUCCESS, 5 TIMEOUT, 1 DRIVER_ERROR), <code>session_only</code> still delivers
+            <strong>85.0% acc</strong>, <strong>-65.5% gross</strong> (<em>p</em><sub>H</sub> = 0.0003), and <strong>-34.6% duration</strong> (<em>p</em><sub>H</sub> = 0.0006).
+            On legacy <code>hh01..08</code>, 1 Seed and 2 Textbook timeouts logged 0 tokens, depressing their summed uncached totals; Cliff's &delta; = -0.90 and zero-timeout OOD n = 12 (-6.8% uncached, <em>p</em><sub>H</sub> = 0.0015, &delta; = -1.00) expose the clean per-task savings.
+          </p>
         </aside>
       </div>
     </section>
 
-    <!-- Key Findings & Honest Limitations -->
-    <section id="findings" class="section section-alt">
+    <!-- Wild OSS Corpus (N=100) & Multi-Repo fix vs prune (N=3) -->
+    <section id="wild-real" class="section section-alt">
       <div class="container">
         <div class="section-header">
-          <h2>Empirical laws that transfer — and explicit boundaries.</h2>
+          <h2>Wild OSS audit (N = 100 repos) &amp; multi-repo <code>fix</code> vs. <code>prune</code> (N = 3).</h2>
           <p class="section-lead">
-            Four mechanistic findings verified across 6 models, 3 families, and 2 independent runtimes, paired with honest scope disclosures.
+            Static auditing across 100 flagship GitHub repositories proves instruction defects are widespread in production, and paired live evaluation across 3 untouched real repos validates the two-stage <code>fix</code> → <code>prune</code> funnel.
           </p>
         </div>
 
+        <div class="wild-split">
+          <article class="wild-card">
+            <div class="wild-card-head">
+              <h3>Wild OSS Corpus (N = 100 Repos · 533 Files)</h3>
+              <span class="status-pill status-cut">0 LLM tokens · 61.74% adoption</span>
+            </div>
+            <p class="wild-summary">
+              Screened 149 active flagship GitHub repos (92/149 = <strong>61.74%</strong> ship agent instructions; finalized N = 100 pinned corpus,
+              median <strong>60,172.5 stars</strong>, median <strong>13,283 chars/repo</strong>, max 270,232 chars; zero clone / zero code executed).
+            </p>
+            <div class="prevalence-bars" aria-label="Wild OSS rule prevalence percentages">
+              <div class="bar-item">
+                <div class="bar-meta">
+                  <span><code>AMD007</code> Missing turn budget (382/533 files)</span>
+                  <span class="num val-tax">96.0%</span>
+                </div>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-tax" style="width: 96%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-meta">
+                  <span><code>AMD001</code> Prompt bloat &gt;3k chars (155 files &gt;6k)</span>
+                  <span class="num val-tax">82.0%</span>
+                </div>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-tax" style="width: 82%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-meta">
+                  <span><code>AMD002</code> Checklist Tax directives (209 hits)</span>
+                  <span class="num val-tax">63.0%</span>
+                </div>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-tax" style="width: 63%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-meta">
+                  <span><code>AMD006</code> Cross-file duplication (776 hits)</span>
+                  <span class="num">15.0%</span>
+                </div>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-accent" style="width: 15%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-meta">
+                  <span><code>AMD005</code> Broken script/Makefile refs (32 hits)</span>
+                  <span class="num">13.0%</span>
+                </div>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-accent" style="width: 13%;"></div></div>
+              </div>
+            </div>
+            <ul class="detail-list wild-notes">
+              <li><strong>Peer-File Drift (63/63 flat):</strong> <strong>38/38 (100%)</strong> multi-tool prose repos diverge across tools (zero use managed sync blocks), vs. <strong>8</strong> <code>@AGENTS.md</code> pointer stubs and <strong>17</strong> same-tool nested monorepos.</li>
+              <li><strong>Counterfactual <code>fix --dry-run</code>:</strong> Modifies 384/533 files (72.0%), <strong>100% idempotent</strong>, lifts mean file score 79.11 → 80.34 (+1.23; apples-to-apples repo Δ = +1.35), while exposing an 11-file <code>AMD007</code> threshold crossing.</li>
+            </ul>
+          </article>
+
+          <article class="wild-card">
+            <div class="wild-card-head">
+              <h3>Static <code>fix</code> vs. Causal <code>prune</code> (N = 3 Real Repos)</h3>
+              <span class="status-pill status-pass">12 Verified Tasks</span>
+            </div>
+            <p class="wild-summary">
+              Paired 3-way live evaluation (<code>agy</code> / <code>gemini-4-hydrogen-low</code>, SHA-256 <code>source_repo_untouched=True</code>).
+              Static <code>lint</code> hits <strong>75.0% precision / 60.0% recall</strong> and <strong>100.0% <code>AMD002</code> precision</strong> vs. causal labels.
+            </p>
+            <div class="mini-table-scroll" tabindex="0" role="region" aria-label="Multi-repo fix versus prune results table">
+              <table class="data-table data-table-compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Repository</th>
+                    <th scope="col">Mode</th>
+                    <th scope="col">Acc</th>
+                    <th scope="col">Uncached (Δ)</th>
+                    <th scope="col">Gross (Δ)</th>
+                    <th scope="col">Dur (Δ)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><code>tech-sentiment-radar</code><span class="cell-sub">4 unittest · 3,328 ch</span></th>
+                    <td><code>fix</code> / <code>prune</code></td>
+                    <td class="num">4/4 · 4/4</td>
+                    <td class="num"><span class="val-good">-9.0%</span> / +20.4%</td>
+                    <td class="num">-7.9% / <span class="val-good">-12.8%</span></td>
+                    <td class="num"><span class="val-good">-10.1%</span> / -7.2%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>agy-rsi-lab</code><span class="cell-sub">4 mined · 134s tax</span></th>
+                    <td><code>fix</code> / <code>prune</code></td>
+                    <td class="num">0/4 · <span class="val-good">1/4</span></td>
+                    <td class="num">+15.6% / <span class="val-good">-15.2%</span></td>
+                    <td class="num">-4.1% / <span class="val-good">-43.6%</span></td>
+                    <td class="num">+0.0% / <span class="val-good">-19.8%</span></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>2nd-cam</code><span class="cell-sub">4 mined · real file</span></th>
+                    <td><code>fix</code> / <code>prune</code></td>
+                    <td class="num"><span class="val-good">4/4</span> · 3/4</td>
+                    <td class="num"><span class="val-good">-40.5%</span> / -39.1%</td>
+                    <td class="num">-36.5% / -36.9%</td>
+                    <td class="num"><span class="val-good">-38.6%</span> / -31.0%</td>
+                  </tr>
+                  <tr class="row-summary">
+                    <th scope="row"><strong>Aggregate (N = 3)</strong><span class="cell-sub">7.41ms vs 1.53M tok</span></th>
+                    <td><strong><code>fix</code> / <code>prune</code></strong></td>
+                    <td class="num"><strong>8/12 · 8/12</strong></td>
+                    <td class="num"><span class="val-good">-18.6%</span> / -20.0%<span class="cell-sub">93.1% recovery</span></td>
+                    <td class="num"><span class="val-good">-19.5%</span> / -33.0%<span class="cell-sub">59.2% recovery</span></td>
+                    <td class="num"><span class="val-good">-11.7%</span> / -22.3%<span class="cell-sub">52.4% recovery</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+
+        <!-- Compact Empirical Findings -->
         <div class="findings-grid">
           <article class="finding-card">
-            <h3>1. Turn-Budget Compression drives held-out lift</h3>
+            <h3>1. Turn-Budget Compression wins across 6/6 models</h3>
             <p>
               Isolating <code>coding_session.md</code> (4–6 turns, single-turn intake, batched edits, stop-when-green) lifts Gemini Carbon
-              accuracy from <strong>45.0% → 85.0%</strong> (+40.0pp, <em>p</em><sub>H</sub> = 0.0308), cuts tokens <strong>-50.5%</strong> and
-              duration <strong>-33.2%</strong>, and solves <strong>11/12 (91.7%)</strong> strictly out-of-distribution tasks.
+              <strong>45% → 85%</strong> (+40.0pp, <em>p</em><sub>H</sub> = 0.0308), cuts Gemini uncached tokens <strong>-31.6% to -50.5%</strong>,
+              and hits <strong>100% accuracy (0 TO)</strong> on Codex n = 20 with <strong>-62.7%</strong> gross tokens, <strong>-43.6%</strong> duration,
+              and <strong>-6.8%</strong> OOD uncached tokens (<em>p</em><sub>H</sub> = 0.0015, &delta; = -1.00).
             </p>
           </article>
 
           <article class="finding-card">
-            <h3>2. Human checklists tax all 3 model families</h3>
+            <h3>2. Universal 6/6 Checklist Tax &amp; 6/6 Scaffolding Paradox</h3>
             <p>
-              Sequential 6-step checklists inflict a <strong>+9.8% to +25.1% Token Tax</strong> across <strong>6/6</strong> Claude replications
-              (including <strong>+12.2%</strong> at <em>n</em>=20, <em>p</em><sub>H</sub> = 0.0036), a <strong>+1.9% to +34.4% Latency Tax</strong>
-              across <strong>4/4</strong> Gemini tiers via +11.7%–25.7% higher KV-cache reads, and <strong>2/8 timeouts</strong> (+14.6% duration) on Codex.
+              Under exact normalized accounting, <code>textbook_baseline</code> increases duration (+1.9% to +34.4%), gross tokens (+4.0% to +15.0%),
+              and output tokens (+6.6% to +12.7%) on <strong>6/6 models</strong>. Simultaneously, monolithic <code>h_r2</code> burns strictly more
+              normalized uncached tokens than lean <code>session_only</code> on <strong>6/6 models</strong> (+2.6% to +15.9%).
             </p>
           </article>
 
           <article class="finding-card">
-            <h3>3. Scaffolding Overhead Paradox holds 6/6</h3>
+            <h3>3. Mechanistic proof &amp; perfect 6/6 headroom (&rho; = -1.000)</h3>
             <p>
-              Lean <code>session_only</code> (2,715 chars) strictly beats full multi-surface <code>h_r2</code> (4,586 chars + wrapper) on tokens
-              across <strong>5/5</strong> <em>n</em>=20 models and <strong>6/6</strong> including OpenAI Codex (<em>n</em>=8, +26.8% gross tokens).
-              Post-evolution causal pruning is a direct efficiency multiplier.
+              On Codex n = 20 (80 clean runs), turns drop <strong>8.45 → 4.65</strong> and correlate <strong><em>r</em> = +0.9364</strong> (&rho; = +0.9241)
+              with gross tokens (<em>r</em> = +0.8435 OOD uncached); cache reads correlate <em>r</em> = 0.9996 with input. Baseline KV-cache verbosity obeys a
+              <strong>perfect &rho; = -1.000</strong> headroom law across all 6/6 models (amortizing 2.69M evo cost in 3 gross / 199–308 OOD uncached Codex tasks, 77–170 Gemini, 438 Claude vs TB).
             </p>
           </article>
 
           <article class="finding-card">
-            <h3>4. Turns, KV-cache headroom &amp; fast break-even</h3>
+            <h3>4. Static <code>fix</code> and causal <code>prune</code> are strictly complementary</h3>
             <p>
-              Completed Codex turns drop <strong>8.29 → 4.62</strong> and correlate <strong><em>r</em> = +0.9293</strong> with tokens; KV-cache
-              reads follow a monotonic Baseline Verbosity Headroom law (<strong><em>r</em> = -0.942</strong>, &rho; = -1.000). Evolution cost
-              (2.69M tokens) pays back in <strong>4 tasks</strong> on Codex, <strong>77–170</strong> on Gemini, and <strong>438</strong> on Claude vs. textbook.
+              Zero-token <code>fix</code> injects missing Turn Budgets (winning <code>2nd-cam</code> 4/4 vs 3/4, -40.5% unc) and recovers
+              <strong>93.1%</strong> of <code>prune</code>'s uncached savings in 7.41ms, while causal <code>prune</code> discovers repo-specific
+              runtime traps (deleting <code>agy-rsi-lab</code>'s 134s pre-edit test step to lift accuracy 0% → 25%).
             </p>
           </article>
         </div>
 
         <aside class="limitations-box" aria-labelledby="limitations-title">
-          <h3 id="limitations-title">Scope &amp; Honest Limitations</h3>
+          <h3 id="limitations-title">Scope &amp; Honest Limitations (Paper v2.1)</h3>
           <ul class="limitations-list">
-            <li><strong>Codex sample size (<em>n</em> = 8):</strong> OpenAI Codex CLI transfer ran on 8 <code>hard</code> tasks (32 runs) rather than 20, setting an exact permutation floor of <em>p</em><sub>H</sub> = 0.0234 across 3 comparisons; scaling Codex and open-weight models to <em>n</em> = 20 remains future work.</li>
-            <li><strong>Claude <em>n</em> = 20 accuracy nuance:</strong> Both <code>evolved</code> and <code>textbook_baseline</code> scored 20/20 (100%) vs. 18/20 (90%) for <code>session_only</code> (non-significant 2-task margin, <em>p</em> = 0.5056), while <code>evolved</code> cost +2.86k tokens/task (+7.1%, <em>p</em> = 0.0003) more than <code>session_only</code>.</li>
-            <li><strong>Real-repo &amp; lab boundaries:</strong> Published live external validation covers a single repository (<code>tech-sentiment-radar</code>, <em>n</em>=4 on <code>agy</code>, <em>n</em>=2 on <code>codex</code>) alongside 44 self-contained Python 3.11+ stdlib lab tasks in a single-author harness; hosted closed-weight endpoints can drift over time.</li>
+            <li><strong>Codex TCP-reset raw sensitivity:</strong> 3 simultaneous OS TCP resets hit <code>hh09..hh11</code> under <code>session_only</code>; completely untouched raw logs still confirm 85.0% acc, <strong>-65.5% gross</strong> (<em>p</em><sub>H</sub> = 0.0003), and <strong>-34.6% duration</strong> (<em>p</em><sub>H</sub> = 0.0006) on n = 20.</li>
+            <li><strong><code>AMD004</code> partial-tree inflation:</strong> Zero-clone <code>--fetch-github</code> downloads only instruction files and manifests, inflating <code>AMD004</code> to <strong>88% raw</strong> (4,383 hits; &ge;468 immediately confirmed present in a shallow 500-path remote check). Excluded from headline prevalence claims.</li>
+            <li><strong>Wild corpus popularity bias &amp; mega-tree truncation:</strong> The N = 100 corpus targets active flagship repos (<strong>median 60,172.5 stars</strong>), skewing larger than small private repos; GitHub's recursive tree API truncated 3 mega-trees (<code>ClickHouse</code>, <code>elasticsearch</code>, <code>twenty</code>).</li>
+            <li><strong>11-file <code>AMD007</code> threshold crossing:</strong> Appending the ~287-char turn-budget block without auto-pruning bloat increased corpus size +105,476 chars (+3.72%) and pushed <strong>11 files</strong> across the 3,000-char <code>AMD001</code> limit (5 across 6,000).</li>
+            <li><strong>Claude n = 20 accuracy nuance:</strong> Both <code>evolved</code> and <code>textbook_baseline</code> scored 20/20 (100%) vs. 18/20 (90%) for <code>session_only</code> (non-significant 2-task margin, <em>p</em> = 0.5056), while <code>evolved</code> added +2.86k uncached tok/task (+7.1%, <em>p</em> = 0.0003).</li>
+            <li><strong>No invented API pricing &amp; serving scope:</strong> All token comparisons report exact measured uncached, cached, and gross components without fabricating vendor dollar prices; closed-weight hosted endpoints can drift over time, and core lab tasks use Python 3.11+ stdlib alongside our polyglot real-repo and OSS audits.</li>
           </ul>
         </aside>
       </div>
     </section>
 
-    <!-- Paper v2.0 & Quickstart Footer Section -->
+    <!-- Paper v2.1 & Local Install Section (Wave 2 Fix #1: Rebalanced 2-col + Full-Width Install Card) -->
     <section id="paper" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Paper v2.0 artifacts &amp; local <code>agentmd v0.5.1</code> install.</h2>
+          <h2>Paper v2.1 artifacts &amp; local <code>agentmd v0.6.0</code> install.</h2>
           <p class="section-lead">
-            Download the compiled Release <code>v0.5.1</code> manuscript or Overleaf bundle, or run the pure-stdlib CLI directly against your repository.
+            Download the compiled Release <code>v0.6.0</code> manuscript or Overleaf bundle, or run the pure-stdlib CLI and pre-commit hooks directly against your repository.
           </p>
         </div>
 
         <div class="release-grid">
           <article class="release-card">
-            <h3>Paper v2.0 Preview PDF</h3>
-            <p class="release-meta">Release v0.5.1 · 18 pp. · 8 booktabs tables · 5 figures · Algorithm 1</p>
+            <h3>Paper v2.1 Preview PDF</h3>
+            <p class="release-meta">Release v0.6.0 · 21 pp. · 10 booktabs tables · 6 figures · Algorithm 1</p>
             <p>
-              <em>Turn-Budget Compression Dominates Self-Improving Coding Harnesses: Cross-Family Causal Evidence, Mechanistic Telemetry, and Automated Instruction Pruning</em> (Hoang Perry, Dec 2026).
+              <em>Turn-Budget Compression Dominates Self-Improving Coding Harnesses: Symmetric Cross-Family Causal Evidence, Wild OSS Audit, and Static-to-Causal Instruction Optimization</em> (Hoang Perry, Jan 2027).
             </p>
             <a
               class="btn btn-primary"
-              href="https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-preview.pdf"
+              href="https://github.com/hoangperry/agentmd/releases/download/v0.6.0/agentmd-paper-v2.1-preview.pdf"
               target="_blank"
               rel="noopener noreferrer"
             >
-              Download PDF (v0.5.1)
+              Download PDF (v2.1)
             </a>
           </article>
 
           <article class="release-card">
             <h3>Overleaf-Ready LaTeX Bundle</h3>
-            <p class="release-meta">Release v0.5.1 · 21 files · Flat <code>.zip</code> · Zero <code>--shell-escape</code></p>
+            <p class="release-meta">Release v0.6.0 · 25 files · 10 tables · 6 figures · Zero <code>--shell-escape</code></p>
             <p>
-              Contains <code>main.tex</code>, <code>refs.bib</code>, <code>README.md</code>, all 8 generated LaTeX tables, and all 5 figures in both SVG and pre-rendered vector PDF formats for instant Overleaf upload.
+              Flat 25-entry archive with <code>main.tex</code>, <code>refs.bib</code>, <code>wild_corpus_manifest.json</code>, all 10 generated LaTeX tables, and all 6 Okabe-Ito figures in both SVG and pre-rendered vector PDF formats.
             </p>
             <a
               class="btn btn-secondary"
-              href="https://github.com/hoangperry/agentmd/releases/download/v0.5.1/agentmd-paper-v2.0-overleaf.zip"
+              href="https://github.com/hoangperry/agentmd/releases/download/v0.6.0/agentmd-paper-v2.1-overleaf.zip"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -709,45 +995,84 @@ Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
             </a>
           </article>
 
-          <article class="release-card">
-            <h3>Install <code>agentmd v0.5.1</code></h3>
-            <p class="release-meta">Python 3.11+ stdlib only · <code>dependencies = []</code> · Zero <code>shell=True</code></p>
-            <div class="snippet-wrap">
-              <div class="snippet-head">
-                <span>uvx (zero-install)</span>
-                <span id="copy-status-uvx" class="copy-status" role="status" aria-live="polite"></span>
+          <article class="release-card release-card-wide">
+            <div class="release-wide-head">
+              <div>
+                <h3>Install &amp; Run <code>agentmd v0.6.0</code></h3>
+                <p class="release-meta">Python 3.11+ stdlib only · <code>dependencies = []</code> · Zero <code>shell=True</code> · Pre-commit &amp; GitHub Actions ready</p>
               </div>
-              <div class="cli-bar cli-bar-compact">
-                <code id="cmd-uvx" class="cli-code">uvx --from 'git+https://github.com/hoangperry/agentmd@v0.5.1' agentmd lint .</code>
-                <button type="button" class="btn-copy" data-copy-target="cmd-uvx" data-status-target="copy-status-uvx">Copy</button>
-              </div>
+              <span class="status-pill status-pass">Read-only by default</span>
             </div>
-            <div class="snippet-wrap">
-              <div class="snippet-head">
-                <span>Local editable install</span>
-                <span id="copy-status-pip" class="copy-status" role="status" aria-live="polite"></span>
+
+            <div class="install-snippets-grid">
+              <div class="snippet-wrap">
+                <div class="snippet-head">
+                  <span>Zero-install via <code>uvx</code> (instant lint)</span>
+                  <span id="copy-status-uvx" class="copy-status" role="status" aria-live="polite"></span>
+                </div>
+                <div class="cli-bar cli-bar-compact">
+                  <div class="cli-code-wrap">
+                    <code id="cmd-uvx" class="cli-code">uvx --from 'git+https://github.com/hoangperry/agentmd@v0.6.0' agentmd lint .</code>
+                  </div>
+                  <button type="button" class="btn-copy" data-copy-target="cmd-uvx" data-status-target="copy-status-uvx">Copy</button>
+                </div>
               </div>
-              <div class="cli-bar cli-bar-compact">
-                <code id="cmd-pip" class="cli-code">pip install -e . --no-build-isolation</code>
-                <button type="button" class="btn-copy" data-copy-target="cmd-pip" data-status-target="copy-status-pip">Copy</button>
+
+              <div class="snippet-wrap">
+                <div class="snippet-head">
+                  <span>Zero-token dry-run auto-fix</span>
+                  <span id="copy-status-uvx-fix" class="copy-status" role="status" aria-live="polite"></span>
+                </div>
+                <div class="cli-bar cli-bar-compact">
+                  <div class="cli-code-wrap">
+                    <code id="cmd-uvx-fix" class="cli-code">uvx --from 'git+https://github.com/hoangperry/agentmd@v0.6.0' agentmd fix . --dry-run</code>
+                  </div>
+                  <button type="button" class="btn-copy" data-copy-target="cmd-uvx-fix" data-status-target="copy-status-uvx-fix">Copy</button>
+                </div>
+              </div>
+
+              <div class="snippet-wrap">
+                <div class="snippet-head">
+                  <span>Local editable install</span>
+                  <span id="copy-status-pip" class="copy-status" role="status" aria-live="polite"></span>
+                </div>
+                <div class="cli-bar cli-bar-compact">
+                  <div class="cli-code-wrap">
+                    <code id="cmd-pip" class="cli-code">pip install -e . --no-build-isolation</code>
+                  </div>
+                  <button type="button" class="btn-copy" data-copy-target="cmd-pip" data-status-target="copy-status-pip">Copy</button>
+                </div>
+              </div>
+
+              <div class="snippet-wrap">
+                <div class="snippet-head">
+                  <span>CI gate (GitHub annotations + drift check)</span>
+                  <span id="copy-status-ci" class="copy-status" role="status" aria-live="polite"></span>
+                </div>
+                <div class="cli-bar cli-bar-compact">
+                  <div class="cli-code-wrap">
+                    <code id="cmd-ci" class="cli-code">agentmd lint . --format github --fail-on warning &amp;&amp; agentmd sync --all --check</code>
+                  </div>
+                  <button type="button" class="btn-copy" data-copy-target="cmd-ci" data-status-target="copy-status-ci">Copy</button>
+                </div>
               </div>
             </div>
           </article>
         </div>
 
         <details class="citation-details">
-          <summary>BibTeX Citation (Paper v2.0 / <code>agentmd v0.5.1</code>)</summary>
+          <summary>BibTeX Citation (Paper v2.1 / <code>agentmd v0.6.0</code>)</summary>
           <div class="citation-body">
             <div class="snippet-head">
               <span>BibTeX</span>
               <span id="copy-status-bib" class="copy-status" role="status" aria-live="polite"></span>
             </div>
-            <pre class="bibtex-pre"><code id="bibtex-code">@misc{perry2026agentmd,
-  title  = {Turn-Budget Compression Dominates Self-Improving Coding Harnesses: Cross-Family Causal Evidence, Mechanistic Telemetry, and Automated Instruction Pruning},
+            <pre class="bibtex-pre"><code id="bibtex-code">@misc{perry2027agentmd,
+  title  = {Turn-Budget Compression Dominates Self-Improving Coding Harnesses: Symmetric Cross-Family Causal Evidence, Wild OSS Audit, and Static-to-Causal Instruction Optimization},
   author = {Perry, Hoang},
-  year   = {2026},
-  month  = dec,
-  note   = {Paper v2.0 / agentmd v0.5.1 (agy-rsi-lab)},
+  year   = {2027},
+  month  = jan,
+  note   = {Paper v2.1 / agentmd v0.6.0 (agy-rsi-lab)},
   url    = {https://github.com/hoangperry/agentmd}
 }</code></pre>
             <button type="button" class="btn btn-secondary btn-sm" data-copy-target="bibtex-code" data-status-target="copy-status-bib">
@@ -762,7 +1087,7 @@ Pass rate 100.0% -&gt; 100.0%     (4/4, restores=2, in_place=False)
   <footer class="site-footer">
     <div class="container footer-inner">
       <p class="footer-brand">
-        <strong>agentmd</strong> <code>v0.5.1</code> · Open-source under the
+        <strong>agentmd</strong> <code>v0.6.0</code> · Paper <code>v2.1</code> · Open-source under the
         <a href="https://github.com/hoangperry/agentmd/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>.
       </p>
       <div class="footer-links">
