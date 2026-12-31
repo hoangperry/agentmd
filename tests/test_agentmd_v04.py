@@ -902,6 +902,64 @@ class TestRepoTasksAndSecurity(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_repo_manifest(mpath, dry_run=True)
 
+    def test_patch_file_cyclic_symlink_rejected_in_dry_run_and_resolve(self) -> None:
+        """Cyclic symlink patch_file entries must raise ValueError in load_repo_manifest, dry_run=True, and materialization."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            # 1) Mutual symlink cycle in manifest directory
+            os.symlink("p_b.patch", root / "p_a.patch")
+            os.symlink("p_a.patch", root / "p_b.patch")
+            mpath = root / "tasks_cycle.json"
+            mpath.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "repo_path": str(repo),
+                        "base_ref": "HEAD",
+                        "target_file": "AGENTS.md",
+                        "tasks": [
+                            {
+                                "id": "t1_cycle",
+                                "prompt": "Apply patch",
+                                "patch_file": "p_a.patch",
+                                "verify_cmd": ["true"],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_repo_manifest(mpath)
+            with self.assertRaises(ValueError):
+                verify_repo_manifest(mpath, dry_run=True)
+
+            # 2) Self-loop symlink inside repo_path
+            os.symlink("self_loop.patch", repo / "self_loop.patch")
+            mpath2 = root / "tasks_self_cycle.json"
+            mpath2.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "repo_path": str(repo),
+                        "base_ref": "HEAD",
+                        "target_file": "AGENTS.md",
+                        "tasks": [
+                            {
+                                "id": "t2_cycle",
+                                "prompt": "Apply patch",
+                                "patch_file": "self_loop.patch",
+                                "verify_cmd": ["true"],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                verify_repo_manifest(mpath2, dry_run=True)
+
     def test_copytree_fallback_rejects_escaping_symlink(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

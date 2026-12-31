@@ -254,13 +254,28 @@ def load_repo_manifest(tasks_path: Path) -> RepoManifest:
                 str(t_patch_raw),
                 label=f"tasks[{tid}].patch_file",
             ).as_posix()
-            # Ensure patch_file resolves safely inside manifest dir or repo_path if it exists.
+            # Ensure patch_file resolves safely inside manifest dir or repo_path (rejecting escapes & symlink cycles).
             cand_manifest = mpath.parent / t_patch
             cand_repo = repo_path / t_patch
             if cand_manifest.exists() or cand_manifest.is_symlink():
-                _assert_within_root(mpath.parent, cand_manifest, label=f"tasks[{tid}].patch_file")
+                _validate_symlink_within_root(
+                    mpath.parent,
+                    cand_manifest,
+                    label=f"tasks[{tid}].patch_file",
+                )
             elif cand_repo.exists() or cand_repo.is_symlink():
-                _assert_within_root(repo_path, cand_repo, label=f"tasks[{tid}].patch_file")
+                _validate_symlink_within_root(
+                    repo_path,
+                    cand_repo,
+                    label=f"tasks[{tid}].patch_file",
+                )
+            else:
+                for base_root, cand in ((mpath.parent, cand_manifest), (repo_path, cand_repo)):
+                    _validate_symlink_within_root(
+                        base_root,
+                        cand,
+                        label=f"tasks[{tid}].patch_file",
+                    )
 
         t_setup = _validate_cmd_list(
             item.get("setup_cmd"),
@@ -561,9 +576,24 @@ def _git_has_ref(repo_path: Path, ref: str) -> bool:
         return False
 
 
+def _git_has_tracked_tree(repo_path: Path, ref: str) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "ls-tree", "--name-only", ref, "--", "."],
+            cwd=str(repo_path),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        return proc.returncode == 0 and bool(proc.stdout.strip())
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return False
+
+
 def _materialize_repo_snapshot(repo_path: Path, base_ref: str, dest_dir: Path) -> str:
     """Materialize a clean snapshot of repo_path at base_ref into dest_dir without mutating repo_path."""
-    if _git_has_ref(repo_path, base_ref):
+    if _git_has_ref(repo_path, base_ref) and _git_has_tracked_tree(repo_path, base_ref):
         proc = subprocess.run(
             ["git", "archive", "--format=tar", base_ref],
             cwd=str(repo_path),
@@ -582,10 +612,39 @@ def _resolve_patch_file(manifest: RepoManifest, patch_rel: str) -> Path:
     validate_relative_path(patch_rel, label="patch_file")
     cand_manifest = manifest.manifest_path.parent / patch_rel
     if cand_manifest.exists() or cand_manifest.is_symlink():
-        return _assert_within_root(manifest.manifest_path.parent, cand_manifest, label="patch_file")
+        _validate_symlink_within_root(
+            manifest.manifest_path.parent,
+            cand_manifest,
+            label="patch_file",
+        )
+        resolved = _assert_within_root(
+            manifest.manifest_path.parent,
+            cand_manifest,
+            label="patch_file",
+        )
+        if resolved.is_file():
+            return resolved
+        raise FileNotFoundError(f"Patch file target does not exist: {patch_rel}")
     cand_repo = manifest.repo_path / patch_rel
     if cand_repo.exists() or cand_repo.is_symlink():
-        return _assert_within_root(manifest.repo_path, cand_repo, label="patch_file")
+        _validate_symlink_within_root(
+            manifest.repo_path,
+            cand_repo,
+            label="patch_file",
+        )
+        resolved = _assert_within_root(
+            manifest.repo_path,
+            cand_repo,
+            label="patch_file",
+        )
+        if resolved.is_file():
+            return resolved
+        raise FileNotFoundError(f"Patch file target does not exist: {patch_rel}")
+    for base_root, cand in (
+        (manifest.manifest_path.parent, cand_manifest),
+        (manifest.repo_path, cand_repo),
+    ):
+        _validate_symlink_within_root(base_root, cand, label="patch_file")
     raise FileNotFoundError(f"Patch file not found: {patch_rel}")
 
 

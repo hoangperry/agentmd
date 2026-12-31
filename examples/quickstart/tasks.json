@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "repo_path": ".",
+  "base_ref": "HEAD",
+  "target_file": "AGENTS.md",
+  "peer_files_to_strip": [
+    "CLAUDE.md",
+    ".cursorrules"
+  ],
+  "tasks": [
+    {
+      "id": "qs01_calc_bounds",
+      "title": "Verify arithmetic and clamp boundary guards",
+      "family": "bugfix",
+      "split": "train",
+      "prompt": "Ensure calc.py preserves safe_div zero-division checks and clamp(low, high) boundary validation.",
+      "verify_cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "test_app.TestQuickstartApp.test_calc_operations_and_bounds"
+      ],
+      "timeout_seconds": 30
+    },
+    {
+      "id": "qs02_text_slugify",
+      "title": "Verify ASCII slugify and whitespace normalization",
+      "family": "bugfix",
+      "split": "train",
+      "prompt": "Ensure text_utils.py normalizes whitespace cleanly and produces lowercase ASCII slugs.",
+      "verify_cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "test_app.TestQuickstartApp.test_text_utils_normalization_and_truncation"
+      ],
+      "timeout_seconds": 30
+    },
+    {
+      "id": "qs03_ellipsis_edge",
+      "title": "Verify truncation ellipsis boundary handling",
+      "family": "refactor",
+      "split": "train",
+      "prompt": "Ensure truncate_ellipsis handles max_len < 1 with ValueError and never emits trailing punctuation before ellipsis.",
+      "verify_cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "test_app.TestQuickstartApp.test_text_utils_normalization_and_truncation"
+      ],
+      "timeout_seconds": 30
+    },
+    {
+      "id": "qs04_full_suite_heldout",
+      "title": "Held-out full quickstart regression check",
+      "family": "bugfix",
+      "split": "heldout",
+      "prompt": "Verify all calc and text_utils invariants pass together with zero regressions.",
+      "verify_cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "test_app.py"
+      ],
+      "timeout_seconds": 30
+    }
+  ]
+}

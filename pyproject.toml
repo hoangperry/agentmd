@@ -5,11 +5,42 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agy-rsi-lab"
 version = "0.4.0"
-description = "Neutral multi-CLI AGENTS.md/CLAUDE.md auditor, causal section pruner & compiler (agentmd) plus bounded RSI benchmark lab (rsilab), Python stdlib only."
+description = "Zero-dependency multi-CLI AGENTS.md/CLAUDE.md auditor, causal section pruner & compiler (agentmd) plus bounded RSI benchmark lab (rsilab), Python stdlib only."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = []
+authors = [
+    { name = "Hoang Perry" },
+]
+keywords = [
+    "agents-md",
+    "claude-md",
+    "coding-agents",
+    "llm-harness",
+    "prompt-engineering",
+    "checklist-tax",
+    "benchmark",
+    "ai-agents",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/hoangperry/agentmd"
+Repository = "https://github.com/hoangperry/agentmd"
+Issues = "https://github.com/hoangperry/agentmd/issues"
 
 [project.scripts]
 agentmd = "rsilab.agentmd_cli:main"
