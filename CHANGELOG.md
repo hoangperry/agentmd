@@ -2,6 +2,23 @@
 
 All notable changes to `agentmd` (`agy-rsi-lab`) are documented in this file.
 
+## [0.6.0] - 2027-01-01
+
+### Added
+- **`agentmd fix` (`src/rsilab/fixer.py`):** Deterministic, fenced-code-block-aware, 100% idempotent 0-LLM-token auto-fixer for agent instruction files (`--dry-run` default, atomic `--write`/`--out`, selective `--rules`, `--no-add-turn-budget`, opt-in `--drop-stale-lines`, `text|markdown|json` output).
+- **`agentmd sync` (`src/rsilab/syncer.py`):** Multi-target instruction compiler that syncs one canonical source (`AGENTS.md`) into `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/agentmd-synced.mdc` (preserving YAML frontmatter), and `.github/copilot-instructions.md` using managed marker blocks (`<!-- agentmd:sync:start -->`), with `--check` CI drift gating and `--all` / `--targets` selection.
+- **CI & Pre-Commit Integration:** Added native GitHub Actions annotation formatter (`agentmd lint --format github`) and `.pre-commit-hooks.yaml` (`agentmd-lint` and `agentmd-sync-check` hooks).
+- **Wild OSS Corpus Audit Engine (`scripts/audit_wild_corpus.py`):** Read-only, zero-clone, 0-LLM-token GitHub corpus auditor emitting deterministic JSON digests, Markdown summaries, and per-repo CSVs with counterfactual `agentmd fix --dry-run` projections.
+- **Targeted Ablation Subsets (`rsilab ablate --task-ids`):** Added `--task-ids <csv>` filtering with empty/unknown task ID validation in `src/rsilab/ablation.py` and `src/rsilab/cli.py`.
+- **Paper v2.1 Publication Bundle (`paper/`, `scripts/build_paper_digest_v21.py`):**
+  - Complete **symmetric `6 × 4 × 20` matrix** (`480` held-out runs across 6 models, 3 families, and 2 runtimes) under exact normalized uncached/cached/gross token accounting, adding full OpenAI Codex CLI `n = 20` & zero-timeout strictly OOD `n = 12` results.
+  - **Wild OSS Corpus Audit (`N = 100` flagship GitHub repos, `533` files)** with sanitized metadata-only manifest (`paper/data/wild_corpus_manifest.json`), `AMD001..AMD008` prevalence (explicitly flagging `AMD004` partial-tree inflation), decomposed peer-file drift (`38/8/17`), and counterfactual `fix --dry-run` analysis.
+  - **Multi-Repo Static-to-Causal Validity (`N = 3` real repos, `12` verified tasks)** comparing `baseline` vs 0-token `agentmd fix` (`7.41ms`, `93.1%` uncached / `59.2%` gross / `52.4%` duration recovery) vs causal `agentmd prune` (`1.53M` tok).
+  - Expanded programmatic publication outputs to **10 booktabs tables** (`table1`–`table10`) and **6 Okabe-Ito vector SVGs** (`fig1`–`fig6`).
+
+### Security & Hardening
+- Resolved Wave 2 security and drift findings (`B1–B5`, `P1–P2`): hardened lexical path discovery shared between linter and fixer, symlink containment & atomic write checks, frontmatter safety in Cursor `.mdc` sync, and managed-block drift verification.
+
 ## [0.5.1] - 2027-01-01
 
 ### Added

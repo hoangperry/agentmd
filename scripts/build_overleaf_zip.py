@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 
 _FORBIDDEN_TEXT_RE = re.compile(
-    r"(file:\x2f\x2f|(?<![A-Za-z0-9_])/(?:Users|home)/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+)"
+    r"(file:\x2f\x2f|(?<![A-Za-z0-9_])/(?:Users|home|tmp)/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+)"
 )
 _TEXT_SUFFIXES = frozenset({".tex", ".bib", ".md", ".svg"})
 

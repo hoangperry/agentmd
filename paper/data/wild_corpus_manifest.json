@@ -1,0 +1,1025 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-31T19:12:13.620186+00:00",
+  "selection_criteria": {
+    "min_stars": 500,
+    "pushed_since": "2026-01-01",
+    "exclude_forks": true,
+    "exclude_archived": true,
+    "exclude_non_software_guides_or_personal_sites": [
+      "Snailclimb/JavaGuide",
+      "X-Wei/flutter_catalog",
+      "f/prompts.chat",
+      "iluwatar/java-design-patterns",
+      "mxstbr/mxstbr.com"
+    ],
+    "max_repos_per_org": 2,
+    "screened_pool_size": 149,
+    "screened_with_instructions": 92,
+    "repo_search_included": 89,
+    "code_search_supplement_included": 11,
+    "final_manifest_repos": 100
+  },
+  "repos": [
+    {
+      "id": "affaan-m/ECC",
+      "repo": "affaan-m/ECC",
+      "default_branch": "main",
+      "commit_sha": "e9d7b7fea1f123b175ae11730b3ddb9af27930d9",
+      "stars": 332624,
+      "language": "JavaScript",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ant-design/ant-design",
+      "repo": "ant-design/ant-design",
+      "default_branch": "master",
+      "commit_sha": "7a7cd3d5515449c83f2716e4386d6fa99ec08701",
+      "stars": 100860,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "appsmithorg/appsmith",
+      "repo": "appsmithorg/appsmith",
+      "default_branch": "release",
+      "commit_sha": "06690fdb2ef53fb39cf331c1bb0eab91644954b1",
+      "stars": 41438,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "appwrite/appwrite",
+      "repo": "appwrite/appwrite",
+      "default_branch": "main",
+      "commit_sha": "347b75a5680369f1cb7dd6dc46e67b13afcedc5d",
+      "stars": 59616,
+      "language": "TypeScript",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "boykopovar/AnyPS5",
+      "repo": "boykopovar/AnyPS5",
+      "default_branch": "main",
+      "commit_sha": "496b2139908ebbd3ca7aebd5c1bbd607b43742d1",
+      "stars": 64141,
+      "language": "C++",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "browser-use/browser-use",
+      "repo": "browser-use/browser-use",
+      "default_branch": "main",
+      "commit_sha": "fb2d8d0d31b2ad1203c291c9f304a53e833d360f",
+      "stars": 124767,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ccxt/ccxt",
+      "repo": "ccxt/ccxt",
+      "default_branch": "master",
+      "commit_sha": "f9bf072c52a6bfe9d091e5131a8448c4fc2868fa",
+      "stars": 45449,
+      "language": "Python",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "chatwoot/chatwoot",
+      "repo": "chatwoot/chatwoot",
+      "default_branch": "develop",
+      "commit_sha": "1c3094e974253d0a6641fde7590c7e8cba33a036",
+      "stars": 42154,
+      "language": "Ruby",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "chroma-core/chroma",
+      "repo": "chroma-core/chroma",
+      "default_branch": "main",
+      "commit_sha": "de23e66316caa9edbc571427c9d9e617a8abf458",
+      "stars": 29987,
+      "language": "Rust",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "cli/cli",
+      "repo": "cli/cli",
+      "default_branch": "trunk",
+      "commit_sha": "fea3a83c6647560cbab9245ac8c3056a7c78e646",
+      "stars": 47946,
+      "language": "Go",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ClickHouse/ClickHouse",
+      "repo": "ClickHouse/ClickHouse",
+      "default_branch": "master",
+      "commit_sha": "55ac9c602e86b67b589e44d22e2fc5ae38945959",
+      "stars": 51851,
+      "language": "C++",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "clockworklabs/SpacetimeDB",
+      "repo": "clockworklabs/SpacetimeDB",
+      "default_branch": "master",
+      "commit_sha": "09be005c2d888a707f106670c0b54c26409012c3",
+      "stars": 25634,
+      "language": "Rust",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "cockroachdb/cockroach",
+      "repo": "cockroachdb/cockroach",
+      "default_branch": "master",
+      "commit_sha": "11147ab57483aac4cbd8bf18193ff0492f409db6",
+      "stars": 32754,
+      "language": "Go",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "cool-team-official/cool-admin-midway",
+      "repo": "cool-team-official/cool-admin-midway",
+      "default_branch": "8.x",
+      "commit_sha": "e545ef6f3b0c08581e34bd3207ca57d851ccc3ae",
+      "stars": 3287,
+      "language": "TypeScript",
+      "category": "backend-api-db",
+      "discovery_stratum": "code_search:.cursor/rules/*.mdc"
+    },
+    {
+      "id": "coollabsio/coolify-cli",
+      "repo": "coollabsio/coolify-cli",
+      "default_branch": "main",
+      "commit_sha": "27ec179575dbe1c68385ed0bd3c2596008316d58",
+      "stars": 524,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "code_search:.cursorrules"
+    },
+    {
+      "id": "dbeaver/dbeaver",
+      "repo": "dbeaver/dbeaver",
+      "default_branch": "devel",
+      "commit_sha": "b4b1a24d4d51ea82c752fbb370b1216484ca75ff",
+      "stars": 52868,
+      "language": "Java",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "deepseek-ai/deepseek-harness",
+      "repo": "deepseek-ai/deepseek-harness",
+      "default_branch": "master",
+      "commit_sha": "c66d0951286d8351e85186dc50d660ae2703ba4c",
+      "stars": 303343,
+      "language": "TypeScript",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "DietrichGebert/ponytail",
+      "repo": "DietrichGebert/ponytail",
+      "default_branch": "main",
+      "commit_sha": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+      "stars": 223161,
+      "language": "JavaScript",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "DumbWareio/DumbDrop",
+      "repo": "DumbWareio/DumbDrop",
+      "default_branch": "main",
+      "commit_sha": "ff8f813f493e89c7da056e7a3101ce2ef48e3960",
+      "stars": 586,
+      "language": "JavaScript",
+      "category": "web-frontend",
+      "discovery_stratum": "code_search:.cursorrules"
+    },
+    {
+      "id": "elastic/elasticsearch",
+      "repo": "elastic/elasticsearch",
+      "default_branch": "main",
+      "commit_sha": "3456fc43ecc7027c11365f13fe5ebd1d0d15a47a",
+      "stars": 79702,
+      "language": "Java",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "electron/electron",
+      "repo": "electron/electron",
+      "default_branch": "main",
+      "commit_sha": "54b8578b4db6f629df14f2ee884235863ef710c8",
+      "stars": 124729,
+      "language": "C++",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "etcd-io/etcd",
+      "repo": "etcd-io/etcd",
+      "default_branch": "main",
+      "commit_sha": "ebc79446e22b1771bc940bc5833cb7f5ecf01383",
+      "stars": 52925,
+      "language": "Go",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "expo/expo",
+      "repo": "expo/expo",
+      "default_branch": "main",
+      "commit_sha": "8e971b6747f89b0cbd302b696de1e71a9e8f1114",
+      "stars": 54369,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "fastlane/fastlane",
+      "repo": "fastlane/fastlane",
+      "default_branch": "master",
+      "commit_sha": "d2f427a6d39631e1badd636ca46ac9feba9f032c",
+      "stars": 42740,
+      "language": "Ruby",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "firecrawl/firecrawl",
+      "repo": "firecrawl/firecrawl",
+      "default_branch": "main",
+      "commit_sha": "ec940138f15c4e46c958b498e635e1c55eb7bf74",
+      "stars": 227194,
+      "language": "TypeScript",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "freeCodeCamp/freeCodeCamp",
+      "repo": "freeCodeCamp/freeCodeCamp",
+      "default_branch": "main",
+      "commit_sha": "08edc915ecdfca7dd56694a56c8800095f8b7b61",
+      "stars": 460765,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "garrytan/gstack",
+      "repo": "garrytan/gstack",
+      "default_branch": "main",
+      "commit_sha": "1be97c98de919650ec97e69bfb7a4e0b6ff06272",
+      "stars": 146676,
+      "language": "TypeScript",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ggml-org/llama.cpp",
+      "repo": "ggml-org/llama.cpp",
+      "default_branch": "master",
+      "commit_sha": "6ea86e84164929ef675bc0dbbfaef131f9117427",
+      "stars": 141432,
+      "language": "C++",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ggml-org/whisper.cpp",
+      "repo": "ggml-org/whisper.cpp",
+      "default_branch": "master",
+      "commit_sha": "c331e9ca30b539cb5104150cabd654b6d6cd011c",
+      "stars": 56628,
+      "language": "C++",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ghostty-org/ghostty",
+      "repo": "ghostty-org/ghostty",
+      "default_branch": "main",
+      "commit_sha": "4ec11bdae3f03915107a4903ec0b3ad8e9725e1f",
+      "stars": 65626,
+      "language": "Zig",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "git/git",
+      "repo": "git/git",
+      "default_branch": "master",
+      "commit_sha": "b8df996a24bc06948c56486b388fbc1434fcb18b",
+      "stars": 65053,
+      "language": "C",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "go-gitea/gitea",
+      "repo": "go-gitea/gitea",
+      "default_branch": "main",
+      "commit_sha": "d47227c53dc1c149fe3b54661670c439b9041265",
+      "stars": 59962,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "gogs/gogs",
+      "repo": "gogs/gogs",
+      "default_branch": "main",
+      "commit_sha": "43bf2190ee540967c0564fddfd9ae8168a37d0c1",
+      "stars": 48102,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "Graphify-Labs/graphify",
+      "repo": "Graphify-Labs/graphify",
+      "default_branch": "v8",
+      "commit_sha": "ceb04c798b4043608bfa890b1eb2483cd0abc16f",
+      "stars": 167507,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "harry0703/MoneyPrinterTurbo",
+      "repo": "harry0703/MoneyPrinterTurbo",
+      "default_branch": "main",
+      "commit_sha": "bcd9bdb78fa761ffbdb95edc864330a5a577e914",
+      "stars": 151625,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "Homebrew/brew",
+      "repo": "Homebrew/brew",
+      "default_branch": "main",
+      "commit_sha": "38bae9e7c7d0c31bded66710d3fc190933d87c81",
+      "stars": 50690,
+      "language": "Ruby",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "huggingface/transformers",
+      "repo": "huggingface/transformers",
+      "default_branch": "main",
+      "commit_sha": "bca8e2bce57fcb10b418a54c37b8585d35449c16",
+      "stars": 170556,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "iii-hq/iii",
+      "repo": "iii-hq/iii",
+      "default_branch": "main",
+      "commit_sha": "64d0213f35371530cd41b3f8b0c5ddd0015dc8a6",
+      "stars": 19005,
+      "language": "Rust",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "imazen/imageflow",
+      "repo": "imazen/imageflow",
+      "default_branch": "main",
+      "commit_sha": "6eecf27ead1840450349befd9583384aa127a74f",
+      "stars": 4487,
+      "language": "Rust",
+      "category": "cli-devtools",
+      "discovery_stratum": "code_search:.cursor/rules/*.mdc"
+    },
+    {
+      "id": "istio/istio",
+      "repo": "istio/istio",
+      "default_branch": "master",
+      "commit_sha": "ffc75eb02abfc6c5fd3ad35aebe37307157f9a17",
+      "stars": 38642,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "jesseduffield/lazygit",
+      "repo": "jesseduffield/lazygit",
+      "default_branch": "master",
+      "commit_sha": "2a736d528042221b74f27ffd9530989a245bbb1f",
+      "stars": 84896,
+      "language": "Go",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "JuliusBrussee/caveman",
+      "repo": "JuliusBrussee/caveman",
+      "default_branch": "main",
+      "commit_sha": "95227c7c981aa64e97c2398cb3d704e2612fe4b7",
+      "stars": 129740,
+      "language": "Go",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "JustinBeckwith/retry-axios",
+      "repo": "JustinBeckwith/retry-axios",
+      "default_branch": "main",
+      "commit_sha": "6449a6b8d6106f0420881e5a51f0a0111a844c86",
+      "stars": 518,
+      "language": "TypeScript",
+      "category": "cli-devtools",
+      "discovery_stratum": "code_search:GEMINI.md"
+    },
+    {
+      "id": "kubernetes/kubernetes",
+      "repo": "kubernetes/kubernetes",
+      "default_branch": "master",
+      "commit_sha": "3d1b70f3f7e760cedf88d855849d48dfcde72bcf",
+      "stars": 128072,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "langchain-ai/langchain",
+      "repo": "langchain-ai/langchain",
+      "default_branch": "master",
+      "commit_sha": "08101315df9fb128c463ca30402b4764b51258a9",
+      "stars": 151404,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "langgenius/dify",
+      "repo": "langgenius/dify",
+      "default_branch": "main",
+      "commit_sha": "fb80c51c13c98d4cfe8633a3cfaa1cd8967867dc",
+      "stars": 164038,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "livestorejs/livestore",
+      "repo": "livestorejs/livestore",
+      "default_branch": "main",
+      "commit_sha": "56f692c06348b1e2ac0bf1639407b63e07c2e700",
+      "stars": 3779,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "code_search:.cursor/rules/*.mdc"
+    },
+    {
+      "id": "ludoguenet/laravel-zap",
+      "repo": "ludoguenet/laravel-zap",
+      "default_branch": "main",
+      "commit_sha": "bf070c9c9faf6d2a926677e382b2a7b682817abd",
+      "stars": 1465,
+      "language": "PHP",
+      "category": "backend-api-db",
+      "discovery_stratum": "code_search:.cursorrules"
+    },
+    {
+      "id": "makeplane/plane",
+      "repo": "makeplane/plane",
+      "default_branch": "preview",
+      "commit_sha": "588f4f8cd0bf4248677b4eadb5f24334dc488458",
+      "stars": 64886,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "meilisearch/meilisearch",
+      "repo": "meilisearch/meilisearch",
+      "default_branch": "main",
+      "commit_sha": "e324d79e79413bb557f30c66eecb127ae028a6a0",
+      "stars": 60383,
+      "language": "Rust",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "meta/docusaurus",
+      "repo": "meta/docusaurus",
+      "default_branch": "main",
+      "commit_sha": "bcf897286ce6c5a834f8735464f89c20532af552",
+      "stars": 67036,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "meteor/meteor",
+      "repo": "meteor/meteor",
+      "default_branch": "devel",
+      "commit_sha": "48a2529b26e465daed751e0846bc8e81b351143d",
+      "stars": 44776,
+      "language": "JavaScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "microsoft/PowerToys",
+      "repo": "microsoft/PowerToys",
+      "default_branch": "main",
+      "commit_sha": "69fb2991ac52391accfd63f68568be144a59319b",
+      "stars": 143350,
+      "language": "C",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "microsoft/terminal",
+      "repo": "microsoft/terminal",
+      "default_branch": "main",
+      "commit_sha": "e5ad526812ff26ea0edbdf9693ca4b444b82ea5e",
+      "stars": 105797,
+      "language": "C++",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "morluto/rea",
+      "repo": "morluto/rea",
+      "default_branch": "main",
+      "commit_sha": "ec47190da03da0f7022cb23c2f8bcf3c95c120a9",
+      "stars": 518222,
+      "language": "TypeScript",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "n8n-io/n8n",
+      "repo": "n8n-io/n8n",
+      "default_branch": "master",
+      "commit_sha": "d6c603ddc25d3bcb34419432f4e49626a1413dec",
+      "stars": 216138,
+      "language": "TypeScript",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "nektos/act",
+      "repo": "nektos/act",
+      "default_branch": "main",
+      "commit_sha": "9ae6f10002ba61c3af7112d2a2df1458e22d872a",
+      "stars": 73080,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "Niko1221/Strata",
+      "repo": "Niko1221/Strata",
+      "default_branch": "main",
+      "commit_sha": "0ad1f3d24c201765f14a0946cff9b4547b2c0daf",
+      "stars": 72407,
+      "language": "C++",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "nnstreamer/nnstreamer",
+      "repo": "nnstreamer/nnstreamer",
+      "default_branch": "main",
+      "commit_sha": "aa0de1016c0cae45b9afc559e4c5f2c4180b368e",
+      "stars": 800,
+      "language": "C++",
+      "category": "ai-agents",
+      "discovery_stratum": "code_search:.cursorrules"
+    },
+    {
+      "id": "NousResearch/hermes-agent",
+      "repo": "NousResearch/hermes-agent",
+      "default_branch": "main",
+      "commit_sha": "4cb2b96b9f95f49cc0a94d7d2207532c056af546",
+      "stars": 278542,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ollama/ollama",
+      "repo": "ollama/ollama",
+      "default_branch": "main",
+      "commit_sha": "41fe6e017997178532a0ff4420bdc93f1cf95f7f",
+      "stars": 192044,
+      "language": "Go",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "OnyxAxisOwO/ObsidianArc",
+      "repo": "OnyxAxisOwO/ObsidianArc",
+      "default_branch": "main",
+      "commit_sha": "463777184e478b82ff3f1457f82f55ad5f718587",
+      "stars": 753,
+      "language": "Go",
+      "category": "ai-agents",
+      "discovery_stratum": "code_search:GEMINI.md"
+    },
+    {
+      "id": "opencv/opencv",
+      "repo": "opencv/opencv",
+      "default_branch": "5.x",
+      "commit_sha": "1f6d728c70116fd181857fcab515979436826a22",
+      "stars": 92393,
+      "language": "C++",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "outline/outline",
+      "repo": "outline/outline",
+      "default_branch": "main",
+      "commit_sha": "c92c6553a369bc9e813a1f399158d4f6bf1406ff",
+      "stars": 41740,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "payloadcms/payload",
+      "repo": "payloadcms/payload",
+      "default_branch": "main",
+      "commit_sha": "e2ef403795f40adaa150f53263b49c0adc86c5cf",
+      "stars": 46426,
+      "language": "TypeScript",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "pingcap/tidb",
+      "repo": "pingcap/tidb",
+      "default_branch": "master",
+      "commit_sha": "fca17545e43ef0cd235b4f3f96e429bc5be2f743",
+      "stars": 40904,
+      "language": "Go",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "protocolbuffers/protobuf",
+      "repo": "protocolbuffers/protobuf",
+      "default_branch": "main",
+      "commit_sha": "e64331e8f0843d425d189f9724232fcacba0d1fc",
+      "stars": 72271,
+      "language": "C++",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "rails/rails",
+      "repo": "rails/rails",
+      "default_branch": "main",
+      "commit_sha": "116267531d348529f50d5775e9767b86ad1eedfe",
+      "stars": 59301,
+      "language": "Ruby",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "rapid7/metasploit-framework",
+      "repo": "rapid7/metasploit-framework",
+      "default_branch": "master",
+      "commit_sha": "1ec7a389df46320affea6b64283b5c60f0a8cf7e",
+      "stars": 39953,
+      "language": "Ruby",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "react/react-native",
+      "repo": "react/react-native",
+      "default_branch": "main",
+      "commit_sha": "4fce4ad87e84aff8cba51fa77b7f6873f9059ec7",
+      "stars": 127269,
+      "language": "C++",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "reactive-resume/reactive-resume",
+      "repo": "reactive-resume/reactive-resume",
+      "default_branch": "main",
+      "commit_sha": "d7c902319476e79859281678d5dfef2f4325ede7",
+      "stars": 47098,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "remotion-dev/remotion",
+      "repo": "remotion-dev/remotion",
+      "default_branch": "main",
+      "commit_sha": "6284293f88ef158711eccf48d483dbdc09de6df6",
+      "stars": 82743,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "ruvnet/RuView",
+      "repo": "ruvnet/RuView",
+      "default_branch": "main",
+      "commit_sha": "b7742c9e9a97eb34e34b38d21d6080c76a996e49",
+      "stars": 110980,
+      "language": "Rust",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "shadcn-ui/ui",
+      "repo": "shadcn-ui/ui",
+      "default_branch": "main",
+      "commit_sha": "00d00f6a6c64c5854dcfa5be1351d9f00c57383c",
+      "stars": 132157,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "Significant-Gravitas/AutoGPT",
+      "repo": "Significant-Gravitas/AutoGPT",
+      "default_branch": "master",
+      "commit_sha": "edff263e4147497a0dd4454121bb7add60135c29",
+      "stars": 188851,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "Skyvern-AI/skyvern",
+      "repo": "Skyvern-AI/skyvern",
+      "default_branch": "main",
+      "commit_sha": "b82063ea5b2f11134b8424c78f88181a3cc16c61",
+      "stars": 23797,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "spring-projects/spring-boot",
+      "repo": "spring-projects/spring-boot",
+      "default_branch": "main",
+      "commit_sha": "f92bec5ab820fa1a8792bcae369f93748d67206e",
+      "stars": 82171,
+      "language": "Java",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "spring-projects/spring-framework",
+      "repo": "spring-projects/spring-framework",
+      "default_branch": "main",
+      "commit_sha": "afe05864294a9a6f85adf9c18fa7867fb1955163",
+      "stars": 60388,
+      "language": "Java",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "stablyai/orca",
+      "repo": "stablyai/orca",
+      "default_branch": "main",
+      "commit_sha": "d94b11a21c5658750b9c432dca2ce6f5ec0f198e",
+      "stars": 228094,
+      "language": "TypeScript",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "styled-components/styled-components",
+      "repo": "styled-components/styled-components",
+      "default_branch": "main",
+      "commit_sha": "5ccf8f0cbb7d3204623062c5a8b084652143c764",
+      "stars": 40996,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "surrealdb/surrealdb",
+      "repo": "surrealdb/surrealdb",
+      "default_branch": "main",
+      "commit_sha": "1b73f91bc12f462ba6eb9cd792d3e8f3336fb619",
+      "stars": 33485,
+      "language": "Rust",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "sxyazi/yazi",
+      "repo": "sxyazi/yazi",
+      "default_branch": "main",
+      "commit_sha": "7bce957fa27c35bee3f83fc94e920beeb9849e5b",
+      "stars": 44420,
+      "language": "Rust",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "TanStack/query",
+      "repo": "TanStack/query",
+      "default_branch": "main",
+      "commit_sha": "72256f83c862f55edf2bcd355e0f7417b1121bd8",
+      "stars": 50947,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "tensorflow/tensorflow",
+      "repo": "tensorflow/tensorflow",
+      "default_branch": "master",
+      "commit_sha": "e9305577523ab2d4c10075fc77bef099ab6b2dfa",
+      "stars": 200483,
+      "language": "C++",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "tesseract-ocr/tesseract",
+      "repo": "tesseract-ocr/tesseract",
+      "default_branch": "main",
+      "commit_sha": "60f3289ef16bef40cd9c0804efb47ba93c166683",
+      "stars": 78180,
+      "language": "C++",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "The-Vibe-Company/quivr",
+      "repo": "The-Vibe-Company/quivr",
+      "default_branch": "main",
+      "commit_sha": "f3db6062445656c6353f635a9c1cdcd620dc6693",
+      "stars": 39732,
+      "language": "Go",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "tldraw/tldraw",
+      "repo": "tldraw/tldraw",
+      "default_branch": "main",
+      "commit_sha": "4ef85f2787670b6eaaf5e4f94786dac1bac9bd93",
+      "stars": 52008,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "tmux/tmux",
+      "repo": "tmux/tmux",
+      "default_branch": "master",
+      "commit_sha": "2e7a5911a614c06df9d59690f4e7644101721406",
+      "stars": 51132,
+      "language": "C",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "traefik/traefik",
+      "repo": "traefik/traefik",
+      "default_branch": "master",
+      "commit_sha": "b66bd2d9997f3e101644213552880acd6442bf78",
+      "stars": 66287,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "trpc/trpc",
+      "repo": "trpc/trpc",
+      "default_branch": "main",
+      "commit_sha": "a2e9af9e10191a461119ec4ce7fdfc29c20e0cb8",
+      "stars": 41171,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "tursodatabase/turso",
+      "repo": "tursodatabase/turso",
+      "default_branch": "main",
+      "commit_sha": "9672cfd5644920d1954376029ac8190dd3259a5e",
+      "stars": 25757,
+      "language": "Rust",
+      "category": "backend-api-db",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "tw93/Pake",
+      "repo": "tw93/Pake",
+      "default_branch": "main",
+      "commit_sha": "edb9b7a8b99f14c891bcb7711dd0345d41195673",
+      "stars": 64913,
+      "language": "Rust",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "twentyhq/twenty",
+      "repo": "twentyhq/twenty",
+      "default_branch": "main",
+      "commit_sha": "c00879e2d805137c8d739ee54f63a2022d48af19",
+      "stars": 63000,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "un-pany/v3-admin-vite",
+      "repo": "un-pany/v3-admin-vite",
+      "default_branch": "main",
+      "commit_sha": "12034eb320ece2f8d5127350adccbe817a430993",
+      "stars": 7068,
+      "language": "Vue",
+      "category": "web-frontend",
+      "discovery_stratum": "code_search:.cursor/rules/*.mdc"
+    },
+    {
+      "id": "VictoriaMetrics/VictoriaMetrics",
+      "repo": "VictoriaMetrics/VictoriaMetrics",
+      "default_branch": "master",
+      "commit_sha": "dc941f10a3c03c11f20aad378fb9d73b340ee0a9",
+      "stars": 18456,
+      "language": "Go",
+      "category": "infra-cloud",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "vitejs/vite",
+      "repo": "vitejs/vite",
+      "default_branch": "main",
+      "commit_sha": "744c1c3c6a98234674b51a081467c4c17e16337f",
+      "stars": 85189,
+      "language": "TypeScript",
+      "category": "web-frontend",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "vllm-project/vllm",
+      "repo": "vllm-project/vllm",
+      "default_branch": "main",
+      "commit_sha": "08177c8bd2ca1429f10e7949bd27e0e98275dde3",
+      "stars": 99963,
+      "language": "Python",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "WerWolv/ImHex",
+      "repo": "WerWolv/ImHex",
+      "default_branch": "master",
+      "commit_sha": "6e03e05576d88dba6b98eb9050af18e8ddd1d967",
+      "stars": 56516,
+      "language": "C++",
+      "category": "cli-devtools",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "xerj-org/xerj",
+      "repo": "xerj-org/xerj",
+      "default_branch": "main",
+      "commit_sha": "31a80454b27fd864c8b86d7a856df748c76b95b2",
+      "stars": 28095,
+      "language": "Rust",
+      "category": "ai-agents",
+      "discovery_stratum": "repo_search"
+    },
+    {
+      "id": "zxlie/FeHelper",
+      "repo": "zxlie/FeHelper",
+      "default_branch": "master",
+      "commit_sha": "fa8ce302918dc968e88a2ad8b77cb3648fe62676",
+      "stars": 5694,
+      "language": "JavaScript",
+      "category": "web-frontend",
+      "discovery_stratum": "code_search:.cursor/rules/*.mdc"
+    }
+  ]
+}

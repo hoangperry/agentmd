@@ -70,6 +70,30 @@ def _is_escaped(line: str, idx: int) -> bool:
     return (bs % 2) == 1
 
 
+def _strip_verbatim_contents(text: str) -> str:
+    """Replace lines inside \\begin{verbatim}...\\end{verbatim} with empty lines (preserving line numbers)."""
+    out_lines: list[str] = []
+    in_verb = False
+    for line in text.splitlines():
+        if not in_verb:
+            if r"\begin{verbatim}" in line:
+                in_verb = True
+                if r"\end{verbatim}" in line:
+                    in_verb = False
+                    out_lines.append(r"\begin{verbatim}\end{verbatim}")
+                else:
+                    out_lines.append(r"\begin{verbatim}")
+            else:
+                out_lines.append(line)
+        else:
+            if r"\end{verbatim}" in line:
+                in_verb = False
+                out_lines.append(r"\end{verbatim}")
+            else:
+                out_lines.append("")
+    return "\n".join(out_lines)
+
+
 def _split_comment_and_check_bare_percent(text: str) -> tuple[str, list[str]]:
     """Strip genuine LaTeX comments while flagging unescaped bare `%` attached to text/numbers."""
     cleaned_lines: list[str] = []
@@ -286,7 +310,8 @@ def validate_latex_file(
     errors: list[str] = []
     errors.extend(_check_personal_paths(raw_text))
 
-    code, pct_errors = _split_comment_and_check_bare_percent(raw_text)
+    sanitized_text = _strip_verbatim_contents(raw_text)
+    code, pct_errors = _split_comment_and_check_bare_percent(sanitized_text)
     errors.extend(pct_errors)
     errors.extend(_check_braces(code))
     errors.extend(_check_environments(code))

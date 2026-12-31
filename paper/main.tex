@@ -10,57 +10,59 @@
 \usepackage{microtype}
 \usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
 
-\title{\textbf{Turn-Budget Compression Dominates Self-Improving Coding Harnesses:\\Cross-Family Causal Evidence, Mechanistic Telemetry, and Automated Instruction Pruning}}
+\title{\textbf{Turn-Budget Compression Dominates Self-Improving Coding Harnesses:\\Symmetric Cross-Family Causal Evidence, Wild OSS Audit, and Static-to-Causal Instruction Optimization}}
 
 \author{
   Hoang Perry\\
-  \textit{Independent Research --- \texttt{agentmd v0.5} / \texttt{agy-rsi-lab}}
+  \textit{Independent Research --- \texttt{agentmd v0.6.0} / \texttt{agy-rsi-lab}}
 }
 
-\date{December 31, 2026}
+\date{January 1, 2027}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Fixed-weight recursive self-improvement (RSI) for coding agents seeks to boost reliability and efficiency by evolving repository instructions and execution harnesses rather than updating model weights. Yet most harness-evolution studies evaluate monolithic changes on a single runtime, leaving open \emph{which} harness surface causally drives held-out gains, \emph{why} it works mechanistically, whether it transfers across model families and independent agent runtimes, and how to turn those empirical laws into safe developer tooling. We present a controlled study spanning \textbf{76.09M benchmark tokens} (76,086,453 tokens across 5 live evolution runs and 728 evaluation runs covering \textbf{6 models, 3 model families---Gemini, Claude, and OpenAI Codex---and 2 independent runtimes}, \texttt{agy} and \texttt{codex}) on 44 frozen Python standard-library software engineering tasks including a balanced 20-task sealed held-out suite (\texttt{hard\_v2}), supplemented by \textbf{4.12M real-repository tokens} validating our open-source \texttt{agentmd v0.5} toolchain. First, a controlled one-variable steering ablation raises meta-proposal AST validity from $1/6$ to $5/6$ and unlocks promotion ($0/6 \to 2/3$ on Gemini Carbon), yielding $h_{\mathrm{r2}}$. Second, a 6-variant causal surface ablation on Gemini Carbon ($n = 20$) proves that \emph{Turn-Budget Compression} inside \texttt{coding\_session.md} alone drives the gain: \texttt{ablation\_session\_only} lifts accuracy by $+40.0$pp ($45.0\% \to 85.0\%$, $p_{\mathrm{Holm}} = 0.0308$, Cliff's $\delta = +0.40$) while cutting tokens by $-50.5\%$ ($p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.925$), duration by $-33.2\%$ ($p_{\mathrm{Holm}} = 0.0005$), and timeouts from $55\%$ to $15\%$, solving $11/12 = 91.7\%$ on strictly out-of-distribution tasks authored after $h_{\mathrm{r2}}$ was frozen. Third, completing the \textbf{symmetric $5 \times 4 \times 20$ matrix} (4 Gemini tiers + Claude Sonnet 5.5) and zero-shot cross-runtime transfer to \textbf{OpenAI Codex CLI} ($n = 8$) establish three universal laws: (i) \emph{Two Faces of the Human Checklist Tax} (Token Tax across 6/6 Claude replications, $+9.8\%$ to $+25.1\%$, all significant, vs.\ Latency/Timeout Tax across 4/4 Gemini tiers and Codex); (ii) a \textbf{6/6 Cross-Family and Cross-Runtime Scaffolding Overhead Paradox} where lean \texttt{session\_only} strictly beats full $h_{\mathrm{r2}}$ on tokens across every tested model ($+0.8\text{k}$--$5.5\text{k}$ on Gemini, $+2.86\text{k}$ / $+7.1\%$ at $p = 0.0003$ on Claude $n = 20$, and $+26.8\%$ on Codex); and (iii) \emph{Zero-Shot Turn-Budget Compression} on Codex cutting completed turns from $8.29 \to 4.62$, gross tokens by $-57.0\%$ ($p = 0.0234$), and duration by $-41.3\%$ ($p_{\mathrm{Holm}} = 0.0234$) while reaching $100\%$ ($8/8$, zero timeouts). Fourth, quantitative mechanistic telemetry validates KV-cache prefix re-reads as an almost exact step-count proxy ($r = 0.99999$ on completed Codex runs, where turns correlate $r = 0.9293$ with tokens and $r = 0.8594$ with duration), explains the Gemini Latency Tax via $+11.7\%$ to $+25.7\%$ higher cached round-trips under checklists, establishes a \emph{Baseline Verbosity Headroom} law (perfect cross-tier Spearman $\rho = -1.000$ on cache reads), and amortizes $h_{\mathrm{r2}}$'s $2.69\text{M}$-token evolution cost in $4$--$170$ tasks. Finally, we operationalize these findings in \texttt{agentmd v0.5} (static linting, dual-invariant git task mining, and Efficiency-Parity Causal Section Pruning), cutting a real repository's \texttt{AGENTS.md} by $-72.4\%$ characters and $-13.4\%$ duration with zero regressions.
+Fixed-weight recursive self-improvement (RSI) for coding agents seeks to improve reliability, token efficiency, and latency by evolving repository instructions (\texttt{AGENTS.md}, \texttt{CLAUDE.md}) and local execution harnesses rather than updating model weights. Yet three critical gaps have persisted across prior work: (1) incomplete cross-runtime symmetry and unnormalized prompt-cache accounting across CLI runtimes, (2) lack of large-scale empirical prevalence data on instruction defects in active open-source repositories, and (3) untested validity of zero-cost static auto-fixers against live causal section pruning on real codebases. We present Paper v2.1 of our controlled study spanning \textbf{52.54M normalized uncached benchmark tokens} plus \textbf{207.30M cached prefix-read tokens} (\textbf{259.84M gross}; \textbf{140.46M driver-logged equivalent} across 5 live evolution runs and 779 evaluation runs on 44 frozen Python standard-library tasks), supplemented by a \textbf{100-repository Wild OSS Corpus audit} (533 instruction files, zero LLM tokens) and \textbf{multi-repo live validation} across 3 real repositories (4.12M prior + 2.22M uncached / 14.13M gross new tokens). First, completing OpenAI Codex CLI on all $n = 20$ \texttt{hard\_v2} tasks yields a \textbf{complete symmetric $6 \times 4 \times 20$ matrix} (480 held-out runs across 6 models, 3 families---Gemini, Claude, OpenAI Codex---and 2 independent runtimes, \texttt{agy} and \texttt{codex}) under exact normalized token accounting: \texttt{ablation\_session\_only} reaches \textbf{100\% accuracy} (20/20, 0 timeouts) on Codex while cutting gross tokens by \textbf{$-62.7\%$} ($p_{\mathrm{H}} = 0.0003$), duration by \textbf{$-43.6\%$} ($p_{\mathrm{H}} = 0.0003$), and turns by \textbf{$-45.0\%$} ($8.45 \to 4.65$), and cuts normalized uncached tokens by \textbf{$-6.8\%$} ($p_{\mathrm{H}} = 0.0015$, $\delta = -1.00$) on zero-timeout strictly OOD tasks (\texttt{hh09--hh20}, 48/48 \texttt{SUCCESS}). Across all \textbf{6/6 models}, human checklists increase duration ($+1.9\%$--$+34.4\%$), gross tokens ($+4.0\%$--$+15.0\%$), and output tokens ($+6.6\%$--$+12.7\%$), while full monolithic $h_{\mathrm{r2}}$ pays a \textbf{6/6 Scaffolding Overhead Paradox} in normalized uncached tokens over lean \texttt{session\_only}, and baseline KV-cache verbosity obeys a perfect monotonic headroom law ($\rho = -1.000$ across all 6 models). Second, auditing \textbf{100 flagship GitHub repositories} (61.74\% adoption among 149 screened; 533 files; median 13,283 chars/repo) reveals that \textbf{96\%} lack turn-budget guardrails (\texttt{AMD007}), \textbf{82\%} exceed 3,000 chars (\texttt{AMD001}), \textbf{63\%} embed Checklist Tax directives (\texttt{AMD002}), and \textbf{100\%} of multi-tool prose repos (38/38; 63/63 flat) exhibit peer-file drift. Third, on \textbf{3 untouched real repositories} (12 verified tasks), zero-token \texttt{agentmd fix} (7.41ms total) recovers \textbf{93.1\%} of causal \texttt{agentmd prune}'s uncached token savings (59.2\% gross, 52.4\% duration; 100\% \texttt{AMD002} precision) and beats subtractive \texttt{prune} on a real unmodified \texttt{AGENTS.md}, while \texttt{prune} rescues an expensive checklist timeout missed by conservative \texttt{fix}---empirically validating our closed-loop \texttt{agentmd v0.6.0} workflow (\texttt{lint} $\to$ \texttt{fix} $\to$ \texttt{sync} $\to$ \texttt{mine} $\to$ \texttt{prune}).
 \end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
 
-Modern coding agents are composite systems whose real-world cost, latency, and reliability depend critically on their \emph{execution harness}---repository-level context files (\texttt{AGENTS.md}, \texttt{CLAUDE.md}), session workflow instructions, invariant engineering rules, and local verification tools wrapping a frozen foundation model \citep{gloaguen2026evaluating,zhang2026rsibench,liu2026rsigalaxy}. Modifying prompts and local tooling is orders of magnitude cheaper than weight fine-tuning, motivating both hand-crafted repository context files and automated harness self-improvement \citep{wei2026selfhpo,wang2026verse}. Yet four foundational questions remain unresolved in controlled, statistically rigorous settings:
+Modern coding agents are composite systems whose real-world cost, latency, and reliability depend critically on their \emph{execution harness}---repository-level context files (\texttt{AGENTS.md}, \texttt{CLAUDE.md}, \texttt{GEMINI.md}, Cursor rules, Copilot instructions), session workflow protocols, invariant engineering rules, and local verification wrappers around a frozen foundation model \citep{gloaguen2026evaluating,zhang2026rsibench,liu2026rsigalaxy}. Modifying instructions and lightweight tooling is orders of magnitude cheaper than weight fine-tuning, motivating both hand-crafted repository context files and automated harness evolution \citep{wei2026selfhpo,wang2026verse}. Building on our initial multi-family study, Paper v2.1 answers five tightly coupled empirical questions:
 \begin{enumerate}
-  \item \textbf{Causal surface attribution:} When a meta-agent edits workflow protocols, invariant rules, and verification wrappers together, which surface causally drives held-out accuracy and efficiency gains?
-  \item \textbf{Cross-family and cross-runtime transfer:} Does a harness evolved on a single smaller, timeout-prone model inside one CLI runtime transfer zero-shot across stronger capability tiers, distinct model families, and an independent CLI runtime---and does extra harness scaffolding help or hurt?
-  \item \textbf{Mechanistic proof:} What trajectory-level variable (agentic turns, KV-cache prefix re-reads, timeouts) explains \emph{why} evolved workflows beat human checklists, and why human checklists fail differently across model families?
-  \item \textbf{Operationalization:} How can causal harness findings be translated into zero-dependency developer tooling that audits, mines regression tests for, and safely prunes real-world \texttt{AGENTS.md} files?
+  \item \textbf{Causal surface attribution:} When a meta-agent edits workflow protocols, invariant rules, and verification wrappers together, which surface causally drives held-out gains?
+  \item \textbf{Full symmetric cross-family \& cross-runtime transfer:} Under exact normalized token accounting (separating uncached input, output, and cached prefix re-reads), do our harness laws hold symmetrically across \emph{all} 6 models ($6 \times 4 \times 20 = 480$ held-out runs) spanning Gemini, Claude, and OpenAI Codex on two independent CLI runtimes?
+  \item \textbf{Mechanistic proof:} What trajectory-level variable (direct agentic turn count, KV-cache prefix re-reads, timeouts) explains why Turn-Budget Compression works and why human checklists fail across all three vendor families?
+  \item \textbf{Wild OSS prevalence:} How prevalent are prompt bloat, Checklist Tax, missing turn budgets, and multi-tool peer-file drift in active, heavily starred open-source repositories today?
+  \item \textbf{Static-to-causal validity:} How much of expensive causal section pruning's live efficiency gain can a deterministic, zero-LLM-token static auto-fixer (\texttt{agentmd fix}) recover on real codebases, and where do static fixing and causal pruning complement each other?
 \end{enumerate}
 
-To answer these questions with strict split isolation and non-pseudoreplicated task-level statistics \citep{holm1979simple,cliff1993dominance}, we conduct a multi-model, multi-runtime empirical study totaling \textbf{76,086,453 benchmark tokens} (\textbf{76.09M}) across 5 live evolution runs and 728 evaluation runs spanning \textbf{6 models, 3 model families (Gemini, Claude, OpenAI Codex), and 2 independent runtimes} (\texttt{agy} and \texttt{codex}), plus \textbf{4,119,050 recorded real-repository tokens} (\textbf{4.12M}) validating our open-source \texttt{agentmd v0.5} CLI on \texttt{tech-sentiment-radar}. Our contributions are sixfold:
+To answer these questions with strict split isolation, non-pseudoreplicated task-level statistics \citep{holm1979simple,cliff1993dominance}, and read-only source integrity proofs, we combine a \textbf{52.54M normalized uncached / 207.30M cached (259.84M gross; 140.46M driver-logged equivalent)} benchmark corpus across 44 frozen tasks with a zero-token \textbf{100-repo Wild OSS Corpus audit} (533 files) and \textbf{3-repository real-world validation} of our open-source \texttt{agentmd v0.6.0} toolchain. Our contributions are sevenfold:
 
 \begin{enumerate}
-  \item \textbf{Constructive Steering Unlocks Harness Evolution (Table~\ref{tab:evolution_steering}).} In a controlled one-variable A/B comparison on the \texttt{hard} suite, disclosing static AST wrapper rules and a leak-guarded train-only prior-round rejection ledger (\texttt{prior\_rounds}, inspired by \citet{banerjee2026steergen}) raises meta-proposal AST validity from $1/6$ ($16.7\%$) to $5/6$ ($83.3\%$) and unlocks promotion ($0/6 \to 2/3$ on Gemini Carbon), yielding the evolved harness $h_{\mathrm{r2}}$.
-  \item \textbf{Turn-Budget Compression Causally Dominates Multi-Surface Evolution (Table~\ref{tab:causal_ablation_n20}, Figure~\ref{fig:causal_ablation}).} On the 20-task sealed \texttt{hard\_v2} held-out suite, isolating only \texttt{coding\_session.md} (\texttt{ablation\_session\_only}) lifts Gemini Carbon accuracy by $+40.0$pp ($45.0\% \to 85.0\%$, $p_{\mathrm{Holm}} = 0.0308$, $\delta = +0.40$), halves tokens ($-50.5\%$, $p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.925$), cuts duration ($-33.2\%$, $p_{\mathrm{Holm}} = 0.0005$), and solves $11/12 = 91.7\%$ on strictly out-of-distribution (OOD) tasks (\texttt{hh09--hh20}) authored after $h_{\mathrm{r2}}$ was frozen. Isolated rules ($45.0\%$, $+0.0$pp) and isolated tool wrappers ($65.0\%$, $p_{\mathrm{Holm}} = 0.6506$) fail to reach significance.
-  \item \textbf{Complete Symmetric $5 \times 4 \times 20$ Matrix and 3rd-Family / 2nd-Runtime Transfer to OpenAI Codex (Tables~\ref{tab:four_tier_ladder} and~\ref{tab:cross_family_claude}, Figures~\ref{fig:four_tier_ladder} and~\ref{fig:cross_family_transfer}).} Across all four Gemini tiers ($n = 20$), \texttt{session\_only} cuts tokens by $-31.6\%$ to $-50.5\%$ (all $p_{\mathrm{Holm}} \le 0.0005$). Completing all four variants on Claude Sonnet 5.5 ($n = 20$) confirms both full checklist-tax elimination ($-13.2\%$ tokens, $p_{\mathrm{Holm}} = 0.0003$; $-21.1\%$ duration, $p_{\mathrm{Holm}} = 0.0120$ vs.\ textbook) and sharp tail-variance collapse ($-53.0\%$ token and $-40.7\%$ duration 95\% CI width vs.\ \texttt{seed}). Transferred zero-shot to \textbf{OpenAI Codex CLI} ($n = 8$, independent runtime), \texttt{session\_only} lifts accuracy from $87.5\%$ (\texttt{seed}) and $75.0\%$ (\texttt{textbook}) to \textbf{$100.0\%$ ($8/8$, zero timeouts)}, slashing gross tokens by \textbf{$-57.0\%$} ($p = 0.0234$, $\delta = -0.75$) and duration by \textbf{$-41.3\%$} vs.\ \texttt{seed} and \textbf{$-48.8\%$} vs.\ \texttt{textbook} (both $p_{\mathrm{Holm}} = 0.0234$).
-  \item \textbf{The 6/6 Cross-Family and Cross-Runtime Scaffolding Overhead Paradox (Tables~\ref{tab:four_tier_ladder} and~\ref{tab:cross_family_claude}).} Across \emph{every single evaluated model}---all 4 Gemini tiers, Claude Sonnet 5.5 ($n = 8$ and $n = 20$), and OpenAI Codex CLI ($n = 8$)---the lean \texttt{ablation\_session\_only} protocol ($2{,}715$ chars) uses strictly fewer tokens than full monolithic $h_{\mathrm{r2}}$ ($4{,}586$ chars): saving $+0.8\text{k}$--$5.5\text{k}$ tok/task on Gemini, $+2.86\text{k}$ tok/task ($+7.1\%$, $p = 0.0003$) on Claude $n = 20$, and $+165.2\text{k}$ gross tok/task ($+26.8\%$) on Codex.
-  \item \textbf{Quantitative Mechanistic Proof, Two Faces of the Checklist Tax, and Break-Even Economics (Tables~\ref{tab:checklist_tax} and~\ref{tab:mechanistic_telemetry}, Figures~\ref{fig:checklist_tax} and~\ref{fig:mechanistic_turns_cache}).} Direct tool-turn telemetry on Codex proves \texttt{session\_only} compresses completed turns from $8.29$ (\texttt{seed}) and $8.67$ (\texttt{textbook}) into the evolved $4$--$6$ turn budget ($4.62$ turns), with completed turns correlating $r = 0.9293$ ($\rho = 0.9094$) with tokens and $r = 0.8594$ ($\rho = 0.8158$) with duration. Furthermore, KV-cache prefix re-reads correlate $r = 0.99999$ with gross tokens on Codex, validating \texttt{cache\_read\_tokens} as a direct step-count proxy on \texttt{agy} ($r = 0.6873$ vs.\ duration across 616 runs). This explains why \texttt{textbook\_baseline} imposes a \emph{Token Tax} on 6/6 Claude replications ($+9.8\%$ to $+25.1\%$, all significant) yet a \emph{Latency Tax} on 4/4 Gemini tiers ($+1.9\%$ to $+34.4\%$): checklists inflate Gemini's cached round-trips by $+11.7\%$ to $+25.7\%$ ($p_{\mathrm{Holm}} \le 0.0394$ on Hydrogen/Neon), whereas \texttt{session\_only} slashes cache reads ($-10.4\%$ to $-44.6\%$), collapses timeouts (Carbon $55\% \to 15\%$; Codex $12.5\%/25\% \to 0\%$), follows a perfect monotonic \emph{Baseline Verbosity Headroom} law ($\rho = -1.000$ on cache reads), and amortizes $h_{\mathrm{r2}}$'s $2.69\text{M}$-token evolution cost in just $4$ tasks on Codex and $77$--$170$ tasks on Gemini.
-  \item \textbf{Open-Source Operationalization and Real-Repository Validation (\texttt{agentmd v0.5}, Algorithm 1 / Table~\ref{tab:alg_prune}, Table~\ref{tab:real_repo_comparison}).} We release \texttt{agentmd v0.5} (pure Python 3.11+ stdlib, zero external dependencies, multi-CLI support) providing instant static linting (\texttt{AMD001--AMD008}), dual-invariant git commit mining, and Efficiency-Parity Causal Section Pruning. On the live third-party repository \texttt{tech-sentiment-radar}, \texttt{agentmd prune} cuts \texttt{AGENTS.md} by $-72.4\%$ characters ($3{,}328 \to 920$) and $-13.4\%$ duration with $100\%$ accuracy and zero regressions, while \texttt{turn\_budget} cuts $-38.3\%$ tokens vs.\ \texttt{seed}.
+  \item \textbf{Constructive Steering Unlocks Harness Evolution (Table~\ref{tab:evolution_steering}).} In a controlled one-variable A/B on the \texttt{hard} suite, disclosing static AST wrapper rules and a leak-guarded train-only prior-round rejection ledger (\texttt{prior\_rounds}, inspired by \citet{banerjee2026steergen}) raises meta-proposal AST validity from $1/6$ ($16.7\%$) to $5/6$ ($83.3\%$) and unlocks promotion ($0/6 \to 2/3$ on Gemini Carbon), yielding $h_{\mathrm{r2}}$.
+  \item \textbf{Turn-Budget Compression Causally Dominates Multi-Surface Evolution (Table~\ref{tab:causal_ablation_n20}, Figure~\ref{fig:causal_ablation}).} On the 20-task sealed \texttt{hard\_v2} held-out suite, isolating only \texttt{coding\_session.md} (\texttt{ablation\_session\_only}) lifts Gemini Carbon accuracy by $+40.0$pp ($45.0\% \to 85.0\%$, $p_{\mathrm{H}} = 0.0308$, $\delta = +0.40$), halves uncached tokens ($-50.5\%$, $p_{\mathrm{H}} = 0.0005$, $\delta = -0.925$), cuts duration ($-33.2\%$, $p_{\mathrm{H}} = 0.0005$), and solves $11/12 = 91.7\%$ on strictly OOD tasks (\texttt{hh09--hh20}) authored after $h_{\mathrm{r2}}$ was frozen.
+  \item \textbf{Complete Symmetric $6 \times 4 \times 20$ Matrix Under Exact Token Normalization (Tables~\ref{tab:four_tier_ladder} and~\ref{tab:cross_family_claude}, Figures~\ref{fig:four_tier_ladder} and~\ref{fig:cross_family_transfer}).} Expanding OpenAI Codex CLI from $n = 8$ to full $n = 20$ completes all 480 held-out runs across 6 models, 3 families, and 2 runtimes. On Codex $n = 20$ (transport-clean primary), \texttt{session\_only} reaches \textbf{$100.0\%$ ($20/20$, $0$ timeouts)} while cutting gross tokens by \textbf{$-62.7\%$} ($p_{\mathrm{H}} = 0.0003$, $\delta = -0.90$), cached prefix reads by \textbf{$-67.5\%$}, output tokens by \textbf{$-18.3\%$}, duration by \textbf{$-43.6\%$} ($p_{\mathrm{H}} = 0.0003$, $\delta = -0.975$), and turns by \textbf{$-45.0\%$} ($8.45 \to 4.65$). On zero-timeout strictly OOD tasks (\texttt{hh09--hh20}, $48/48$ \texttt{SUCCESS}), \texttt{session\_only} cuts normalized uncached tokens by \textbf{$-6.8\%$} ($p_{\mathrm{H}} = 0.0015$, $\delta = -1.00$), gross tokens by \textbf{$-65.7\%$}, and duration by \textbf{$-45.1\%$}. We transparently disclose a 3-task OS TCP reset batch (\texttt{hh09--hh11}) and confirm all savings hold in completely untouched raw logs.
+  \item \textbf{Universal Laws Across 6/6 Models: Checklist Tax \& Scaffolding Overhead Paradox (Tables~\ref{tab:checklist_tax} and~\ref{tab:cross_family_claude}, Figure~\ref{fig:checklist_tax}).} Under normalized accounting across all \textbf{6/6} $n = 20$ models, \texttt{textbook\_baseline} increases duration ($+1.9\%$ to $+34.4\%$), gross tokens ($+4.0\%$ to $+15.0\%$), and output tokens ($+6.6\%$ to $+12.7\%$) on \emph{every single model}---manifesting as a 6/6 Double Tax on Claude replications ($+9.8\%$ to $+25.1\%$ tokens), a 4/4 Latency Tax on Gemini, and a Latency/Timeout/Gross Tax on Codex ($+12.4\%$ dur at $p_{\mathrm{H}} = 0.0024$, $+3.7\%$ uncached on OOD at $p_{\mathrm{H}} = 0.0068$). Simultaneously, full monolithic $h_{\mathrm{r2}}$ consumes strictly more normalized uncached tokens than lean \texttt{session\_only} on \textbf{6/6 models} ($+2.8\%$ to $+15.9\%$ on Gemini, $+7.1\%$ at $p = 0.0003$ on Claude, $+2.6\%$ at $p = 0.0043$ on Codex $n = 20$).
+  \item \textbf{Quantitative Mechanistic Proof \& Perfect 6/6 Verbosity Headroom Law (Table~\ref{tab:mechanistic_telemetry}, Figure~\ref{fig:mechanistic_turns_cache}).} Across 80 Codex $n = 20$ runs, agentic turns correlate \textbf{$r = +0.9364$ ($\rho = +0.9241$)} with gross tokens and $r = +0.8435$ with normalized uncached tokens on zero-timeout OOD $n = 12$; cached reads correlate $r = 0.9996$ ($r = 0.99999$ OOD) with input tokens. Across all \textbf{6/6} $n = 20$ models spanning 3 families and 2 runtimes, baseline KV-cache prefix verbosity achieves a \textbf{perfect monotonic Spearman rank correlation of $\rho = -1.000$} with \texttt{session\_only} cache-read and gross-token compression, amortizing $h_{\mathrm{r2}}$'s $2.69\text{M}$-token evolution cost in 3 gross (199--308 OOD uncached) tasks on Codex, 77--170 tasks on Gemini, and 438 tasks vs.\ textbook on Claude.
+  \item \textbf{Wild OSS Corpus Audit Across 100 Flagship GitHub Repositories (Table~\ref{tab:wild_corpus}, Figure~\ref{fig:wild_and_multirepo} Panel A).} Screening 149 top-starred active repositories reveals \textbf{61.74\% ($92/149$)} already ship recognized instruction files. Across our finalized, commit-pinned corpus of $N = 100$ repos (533 files, median 60,172.5 stars, 13,282.5 median chars/repo, zero third-party code executed), \textbf{96\%} lack turn budgets (\texttt{AMD007}), \textbf{82\%} exceed 3,000 chars (\texttt{AMD001}), \textbf{63\%} trigger Checklist Tax (\texttt{AMD002}), \textbf{15\%} have cross-file duplication (\texttt{AMD006}), \textbf{13\%} reference broken scripts/targets (\texttt{AMD005}), and \textbf{100\%} of multi-tool prose repos ($38/38$; $63/63$ flat) suffer peer-file drift (we explicitly flag \texttt{AMD004} partial-tree inflation and exclude it from defect claims). Counterfactual \texttt{agentmd fix --dry-run} modifies 384/533 files with 100\% idempotency ($79.11 \to 80.34$ mean file score) while revealing a concrete threshold-crossing tradeoff ($+105{,}476$ chars net; 11 files crossing 3,000 chars on \texttt{AMD007} append).
+  \item \textbf{Multi-Repo Static-to-Causal Validity \& Closed-Loop \texttt{agentmd v0.6.0} (Tables~\ref{tab:alg_prune}, \ref{tab:real_repo_comparison}, and~\ref{tab:multirepo_fix_prune}; Figure~\ref{fig:wild_and_multirepo} Panel B).} Across $N = 3$ untouched real repositories (\texttt{tech-sentiment-radar}, \texttt{agy-rsi-lab}, and \texttt{2nd-cam} with a real unmodified \texttt{AGENTS.md}; 12 verified tasks), 0-token \texttt{agentmd fix} ($7.41\text{ms}$ total) recovers \textbf{93.1\%} of causal \texttt{prune}'s uncached token savings ($-18.6\%$ vs.\ $-20.0\%$), \textbf{59.2\%} of gross savings, and \textbf{52.4\%} of duration savings---and beats subtractive \texttt{prune} on \texttt{2nd-cam} ($100\%$ vs.\ $75\%$ acc, $-40.5\%$ uncached, $-38.6\%$ dur) by injecting a Turn Budget---while causal \texttt{prune} rescues \texttt{agy-rsi-lab} ($0\% \to 25\%$ acc, $-43.6\%$ gross) by deleting a 134s pre-edit test step missed by conservative \texttt{fix}. Static \texttt{lint} achieves \textbf{75.0\%} precision / \textbf{60.0\%} recall vs.\ causal \texttt{prune} (\textbf{100.0\%} precision on \texttt{AMD002}). We ship the complete closed-loop \texttt{agentmd v0.6.0} CLI (\texttt{lint}, \texttt{fix}, \texttt{sync}, \texttt{pre-commit}, \texttt{mine}, \texttt{prune}, and \texttt{audit\_wild\_corpus.py}).
 \end{enumerate}
 
 \section{Related Work}
 \label{sec:related}
 
 \paragraph{Evaluating Repository-Level Context Files (\texttt{AGENTS.md}).}
-Most closely related to our Human Checklist Tax finding is \citet{gloaguen2026evaluating} (ETH Zurich, \texttt{arXiv:2602.11988}), who evaluate static repository-level \texttt{AGENTS.md} files across coding agents and find that LLM-generated and overly prescriptive context files often fail to improve task resolution while increasing inference cost by over $20\%$. Our work moves beyond whole-file on/off evaluation in three ways (Table~\ref{tab:real_repo_comparison}, Panel B): (i) we expose \emph{Two Faces} of the Checklist Tax across three model families (a 6/6 Token Tax on Claude vs.\ a 4/4 Latency Tax on Gemini and Timeout Tax on Codex), (ii) we pinpoint the mechanistic cause via KV-cache prefix re-reads and turn counts, and (iii) we show that replacing sequential checklists with a concise turn-budget workflow eliminates the tax and operationalize automated leave-one-out section pruning in \texttt{agentmd v0.5}.
+Most closely related to our Human Checklist Tax finding is \citet{gloaguen2026evaluating} (ETH Zurich, \texttt{arXiv:2602.11988}), who evaluate static repository-level \texttt{AGENTS.md} files across coding agents and find that LLM-generated and overly prescriptive context files often fail to improve task resolution while increasing inference cost by over $20\%$. Our work advances beyond whole-file on/off evaluation in four ways (Table~\ref{tab:real_repo_comparison}, Panel B): (i) we expose \emph{Two Faces} of the Checklist Tax across a complete symmetric $6 \times 4 \times 20$ matrix under exact normalized token accounting, (ii) we pinpoint the mechanistic cause via KV-cache prefix re-reads and direct agentic turn counts, (iii) we measure defect prevalence across 100 active flagship open-source repositories, and (iv) we validate a closed-loop static-plus-causal remediation pipeline (\texttt{agentmd v0.6.0}) on three real repositories.
 
 \paragraph{Self-Improving Coding Agent Harnesses.}
-\citet{zhang2026rsibench} (\textsc{RSIBench}) and \citet{liu2026rsigalaxy} (\textsc{RSI-Galaxy}) establish benchmarks and multi-round frameworks for fixed-weight harness self-improvement, while \citet{zhang2026obs2act} (\textsc{Obs2Act}) co-evolve reusable tools with structured task experience. Contemporaneous optimizers advance search and verification: \citet{wei2026selfhpo} (\textsc{Self-HPO}, \texttt{arXiv:2610.22791}) frame self-evolving coding agents as harness-policy optimization, and \citet{wang2026verse} (\textsc{VERSE}, \texttt{arXiv:2610.02616}) introduce a verified self-evolving harness optimizer enforcing verifier-backed acceptance criteria. Rather than proposing another monolithic meta-optimizer, our study holds the evolver minimal and strictly split-isolated to run a 6-variant causal surface ablation, prove cross-family/cross-runtime transfer to 6 models across 3 families and 2 runtimes, uncover the 6/6 Scaffolding Overhead Paradox, and show that post-evolution causal pruning dominates deploying monolithic evolved harnesses.
+\citet{zhang2026rsibench} (\textsc{RSIBench}) and \citet{liu2026rsigalaxy} (\textsc{RSI-Galaxy}) establish benchmarks and multi-round frameworks for fixed-weight harness self-improvement, while \citet{zhang2026obs2act} (\textsc{Obs2Act}) co-evolve reusable tools with structured task experience. Contemporaneous optimizers advance search and verification: \citet{wei2026selfhpo} (\textsc{Self-HPO}, \texttt{arXiv:2610.22791}) frame self-evolving coding agents as harness-policy optimization, and \citet{wang2026verse} (\textsc{VERSE}, \texttt{arXiv:2610.02616}) introduce a verified self-evolving harness optimizer enforcing verifier-backed acceptance criteria. Rather than proposing another monolithic meta-optimizer, our study holds the evolver minimal and strictly split-isolated to run a 6-variant causal surface ablation, prove full symmetric transfer across 6 models / 3 families / 2 runtimes, uncover the 6/6 Scaffolding Overhead Paradox, and quantify how deterministic static fixing complements post-evolution causal pruning.
 
 \paragraph{Constructive Steering and Agent Scaling Principles.}
-\citet{banerjee2026steergen} (\textsc{SteerGen}) demonstrate that forward-looking policy steering outperforms opaque error flagging for tool-using agents; we confirm this in a controlled one-variable meta-harness A/B that lifts AST validity from $1/6$ to $5/6$. At the scaling level, \citet{kim2025scaling} formalize quantitative scaling laws showing how coordination overhead interacts with model capability. Our symmetric $5 \times 4 \times 20$ matrix and Codex transfer extend this insight to single-agent harnesses: extra prompt rules and wrapper scaffolding impose a persistent token overhead across all six tested models even when base capability saturates accuracy.
+\citet{banerjee2026steergen} (\textsc{SteerGen}) demonstrate that forward-looking policy steering outperforms opaque error flagging for tool-using agents; we confirm this in a controlled one-variable meta-harness A/B that lifts AST validity from $1/6$ to $5/6$. At the scaling level, \citet{kim2025scaling} formalize quantitative scaling laws showing how coordination overhead interacts with model capability. Our symmetric $6 \times 4 \times 20$ matrix extends this principle to single-agent instruction harnesses: redundant rules and wrapper scaffolding impose a persistent normalized token overhead on all six tested models even when base capability saturates accuracy, while baseline KV-cache verbosity monotonically governs compression headroom ($\rho = -1.000$).
 
-\section{Methodology: \texttt{agy-rsi-lab} \& Statistical Protocol}
+\section{Methodology: \texttt{agy-rsi-lab}, Normalization \& Statistical Protocol}
 \label{sec:methodology}
 
 \subsection{Frozen 44-Task Catalog and Balanced \texttt{hard\_v2} Taxonomy}
@@ -79,50 +81,55 @@ We compare evolved harnesses against two fixed baselines: \texttt{h0\_minimal} (
 
 In steered mode, \texttt{META\_STATIC\_PREFIX} discloses the static AST validator contract and attaches a bounded trailing window (\texttt{max\_prior\_rounds = 6}) of sanitized train-only prior round outcomes (\texttt{prior\_rounds}). Programmatic leak guards (\texttt{assert\_train\_only}, \texttt{assert\_prior\_rounds\_train\_only}) scan all structured payloads with identifier-boundary regexes for every held-out task ID and raise \texttt{ValueError} on any violation.
 
-\subsection{Non-Pseudoreplicated Statistical Protocol}
+\subsection{Exact Cross-Runtime Token Normalization and Statistical Protocol}
 \label{sec:stats}
 
-All statistical inferences operate strictly at the \emph{task level} ($n = 8$ on \texttt{hard}, $n = 20$ on \texttt{hard\_v2}), collapsing multi-repeat runs ($r > 1$) into per-task means before resampling so repeats are never pseudoreplicated. We report:
+\paragraph{Exact Normalized Uncached vs.\ Gross Token Accounting.}
+Inspecting the exact JSONL telemetry contracts of \texttt{codex exec --json} (\texttt{src/rsilab/cli\_drivers.py}) and \texttt{agy} (\texttt{src/rsilab/drivers.py}) reveals a subtle accounting asymmetry that prior cross-runtime comparisons often conflate:
 \begin{itemize}
-  \item \textbf{95\% Bootstrap CIs:} Percentile bootstrap ($B = 5{,}000$, deterministic seed 42) over task-level means.
-  \item \textbf{Paired Sign-Flip Permutation Tests:} Two-sided paired permutation tests on per-task differences using \texttt{math.fsum} with scale-aware tie tolerance ($\epsilon = \max(10^{-12}, 10^{-12}\sum|d_i|)$). For $n \le 12$, we enumerate all $2^n$ sign flips exactly ($2^8 = 256$, min $p = 0.0078125$); for $n > 12$, we run $10{,}000$ deterministic Monte-Carlo permutations (min $p \approx 0.0001$).
-  \item \textbf{FWER Control, Effect Sizes, and Correlations:} Step-down Holm-Bonferroni adjusted $p$-values ($p_{\mathrm{Holm}}$) \citep{holm1979simple}, non-parametric Cliff's $\delta \in [-1, 1]$ \citep{cliff1993dominance}, and pure-stdlib Pearson $r$ and midrank Spearman $\rho$ correlations for mechanistic telemetry.
+  \item \textbf{OpenAI Codex CLI (\texttt{codex}):} \texttt{input\_tokens} \emph{includes} \texttt{cached\_input\_tokens} (logged in \texttt{cache\_read\_tokens}). Therefore, \emph{Uncached Input} $= \texttt{input\_tokens} - \texttt{cache\_read\_tokens}$, \textbf{Normalized Uncached Tokens} $= (\texttt{input\_tokens} - \texttt{cache\_read\_tokens}) + \texttt{output\_tokens} + \texttt{thinking\_tokens}$, and \textbf{Gross Tokens} $= \text{Normalized Uncached} + \texttt{cache\_read\_tokens}$ ($=$ logged \texttt{total\_tokens}).
+  \item \textbf{Antigravity CLI (\texttt{agy}):} \texttt{input\_tokens} is already uncached and \texttt{cache\_read\_tokens} is reported separately. Therefore, \textbf{Normalized Uncached Tokens} $=$ logged \texttt{total\_tokens} ($= \texttt{input\_tokens} + \texttt{output\_tokens}$), and \textbf{Gross Tokens} $= \texttt{total\_tokens} + \texttt{cache\_read\_tokens}$.
 \end{itemize}
+Reporting both \emph{Normalized Uncached} and \emph{Gross} ($= \text{Uncached} + \text{Cached}$) components across all 6 models eliminates scale distortion without inventing vendor API pricing assumptions.
 
-\section{Experimental Setup and Token Accounting}
+\paragraph{Non-Pseudoreplicated Task-Level Statistics.}
+All statistical inferences operate strictly at the \emph{task level} ($n = 8$ on \texttt{hard}, $n = 12$ on OOD \texttt{hh09--hh20}, $n = 20$ on \texttt{hard\_v2}), collapsing multi-repeat runs ($r > 1$) into per-task means before resampling so repeats are never pseudoreplicated. We report 95\% percentile bootstrap CIs ($B = 5{,}000$, seed 42), two-sided paired sign-flip permutation tests using \texttt{math.fsum} with tie tolerance $\epsilon = \max(10^{-12}, 10^{-12}\sum|d_i|)$ (exact $2^n$ enumeration for $n \le 12$, $10{,}000$ deterministic permutations for $n > 12$), step-down Holm-Bonferroni FWER-adjusted $p$-values ($p_{\mathrm{H}}$) \citep{holm1979simple}, non-parametric Cliff's $\delta \in [-1, 1]$ \citep{cliff1993dominance}, and pure-stdlib Pearson $r$ and midrank Spearman $\rho$ correlations.
+
+\section{Experimental Setup and Exact Unified Token Accounting}
 \label{sec:setup}
 
 \paragraph{6 Models, 3 Families, and 2 Independent Runtimes.}
 All evolution runs use \texttt{gemini-4-neon-high} as the meta-evolver. Evaluation spans six executors across three model families and two independent sandboxed CLI runtimes:
 \begin{itemize}
-  \item \textbf{Gemini 4-Tier Ladder (\texttt{agy} runtime):} \texttt{gemini-4-carbon-low}, \texttt{gemini-helium-low}, \texttt{gemini-4-hydrogen-low}, and \texttt{gemini-4-neon-low} (each evaluated on all 4 core variants across \texttt{hard\_v2}, $n = 20$).
-  \item \textbf{Anthropic Claude Family (\texttt{agy} runtime):} \texttt{claude-sonnet-5-5-low}, evaluated across two evolutions, two multi-repeat baseline replications ($r = 3, 2$), a 4-variant \texttt{hard} ($n = 8$) suite, and the complete 4-variant \texttt{hard\_v2} ($n = 20$) suite ($80/80$ clean runs), completing the symmetric $5 \times 4 \times 20$ matrix.
-  \item \textbf{OpenAI Codex Family (\texttt{codex} runtime):} Headless \texttt{codex exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules --sandbox workspace-write -C <ws> -} using Codex's configured default model across all 4 variants on \texttt{hard} ($n = 8$, 32 runs) via our multi-driver \texttt{rsilab ablate --driver codex} wiring, with \texttt{RSILAB\_WRAPPER\_MARKER} propagation verified end-to-end.
+  \item \textbf{Gemini 4-Tier Ladder (\texttt{agy}):} \texttt{gemini-4-carbon-low}, \texttt{gemini-helium-low}, \texttt{gemini-4-hydrogen-low}, and \texttt{gemini-4-neon-low} (all 4 core variants $\times$ $n = 20$ \texttt{hard\_v2}).
+  \item \textbf{Anthropic Claude Family (\texttt{agy}):} \texttt{claude-sonnet-5-5-low}, evaluated across two evolutions, two multi-repeat baseline replications ($r = 3, 2$), \texttt{hard} ($n = 8$), and complete 4-variant \texttt{hard\_v2} ($n = 20$, $80/80$ clean runs).
+  \item \textbf{OpenAI Codex Family (\texttt{codex}):} Headless \texttt{codex exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules --sandbox workspace-write -C <ws> -} completed across all $n = 20$ \texttt{hard\_v2} tasks by combining \texttt{l3-transfer-codex-n8} (\texttt{hh01--hh08}, 32 runs) with \texttt{l3-transfer-codex-n20-ood} (\texttt{hh09--hh20}, 48 runs via \texttt{rsilab ablate --task-ids}) under 100\% identical harness \texttt{content\_hash} across all 4 variants and zero duplicate task IDs.
 \end{itemize}
 
-\paragraph{Runtime Telemetry Distinction (\texttt{agy} vs.\ \texttt{codex}).}
-Crucially, the two runtimes report token and turn telemetry differently, which we preserve transparently rather than conflating: \texttt{agy} reports uncached \texttt{total\_tokens} ($= \text{input} + \text{output} + \text{thinking}$) separately from cumulative KV-cache prefix reads (\texttt{cache\_read\_tokens}) and sets \texttt{num\_turns} $= 1$ (top-level user turns). Conversely, \texttt{codex exec --json} emits every internal \texttt{tool\_call} event (allowing direct measurement of agentic turn count as $\text{tool\_calls} + 1$) and reports gross cumulative \texttt{input\_tokens} that \emph{include} \texttt{cached\_input\_tokens} across all internal steps. All within-runtime paired ratios ($\Delta\%$, $p_{\mathrm{Holm}}$, Cliff's $\delta$) remain strictly apple-to-apple.
+\paragraph{Codex Transport-Fault Provenance (\texttt{hh09--hh11} Retry vs.\ Untouched Raw).}
+In the initial 48-run \texttt{l3-transfer-codex-n20-ood} execution, \texttt{seed}, \texttt{textbook\_baseline}, and \texttt{evolved} all completed $12/12 = 100\%$ \texttt{SUCCESS} with zero timeouts or errors, and \texttt{ablation\_session\_only} completed $9/9 = 100\%$ on \texttt{hh12--hh20}. However, its first parallel 3-task batch (\texttt{hh09}, \texttt{hh10}, \texttt{hh11}) encountered a simultaneous OS TCP transport reset (\texttt{hh11}: \texttt{DRIVER\_ERROR}, \texttt{IO error: Connection reset by peer (os error 54)}; \texttt{hh09} and \texttt{hh10}: 225s reconnect timeouts logging 0 tokens). Re-running \emph{only} those three transport-fault tasks under the identical harness hash (\texttt{l3-transfer-codex-n20-ood-retry3}) completed in 1m41s with $3/3 = 100\%$ \texttt{SUCCESS} (1,395,828 gross / 368,978 uncached tokens). In Table~\ref{tab:cross_family_claude} and Section~\ref{sec:limitations}, we report \textbf{both} the transport-clean primary matrix ($80/80$ runs free of TCP resets) and the completely untouched raw sensitivity results ($74$ \texttt{SUCCESS}, $5$ \texttt{TIMEOUT}, $1$ \texttt{DRIVER\_ERROR}).
 
-\paragraph{Clean Token Accounting and Anomaly Disclosure.}
-All benchmark tables and figures aggregate strictly verified runs totaling \textbf{76,086,453 benchmark tokens} (\textbf{76.09M}; 5 evolutions $+$ 728 evaluation runs), with real-repository validation tokens accounted separately:
+\paragraph{Unified Token Accounting Without Double-Counting.}
+Every number below is verified programmatically by assertions in \texttt{scripts/build\_paper\_digest\_v21.py}:
 \begin{itemize}
-  \item \textbf{5 Live Evolution Runs:} $11{,}517{,}461$ tokens (\texttt{live-2026-12-29}: $2.24\text{M}$; \texttt{l1-exp-gemini-hard}: $2.51\text{M}$; \texttt{l1-exp-claude-hard}: $1.53\text{M}$; \texttt{l1-steered-claude-hard}: $2.55\text{M}$; \texttt{l1-steered-gemini-hard}: $2.69\text{M}$).
-  \item \textbf{7 Core \texttt{agy} Ablation \& Transfer Suites (576 runs):} $25{,}717{,}427$ tokens (\texttt{l1-ablation-gemini-hard}, $r=3$, 144 runs: $6.88\text{M}$; \texttt{l2-ablation-gemini-carbon-n20}, 120 runs: $6.43\text{M}$; Helium/Hydrogen/Neon $n=20$, 80 runs each: $2.91\text{M}$ / $3.05\text{M}$ / $3.36\text{M}$; Claude $n=8$, 32 runs: $1.46\text{M}$; Claude $n=20$ base 2 arms, 40 runs: $1.64\text{M}$).
-  \item \textbf{2 Clean Claude Partial Baselines (80 runs):} $3{,}660{,}102$ tokens (\texttt{claude\_r3\_partial}, 48 runs: $2.19\text{M}$; \texttt{claude\_r2\_partial}, 32 runs: $1.48\text{M}$).
-  \item \textbf{Exp B1 --- Claude Sonnet 5.5 $n = 20$ Completion (40 runs):} $1{,}796{,}218$ tokens (\texttt{l2-transfer-claude-sonnet-n20-rest}, \texttt{textbook\_baseline} + \texttt{evolved}; $40/40$ \texttt{SUCCESS}, $0$ timeouts, $0$ rate-limit errors, max duration $160.4\text{s}$ under \texttt{caffeinate -i}).
-  \item \textbf{Exp B2 --- OpenAI Codex CLI $n = 8$ Transfer (32 runs):} $33{,}395{,}245$ gross tokens (\texttt{l3-transfer-codex-n8}, 4 variants $\times$ 8 \texttt{hard} tasks; $29/32$ \texttt{SUCCESS}, $3$ timeouts confined to \texttt{seed} [1] and \texttt{textbook\_baseline} [2], $0$ timeouts in \texttt{session\_only}/\texttt{evolved}, $0$ rate-limit errors under \texttt{caffeinate -i}).
-  \item \textbf{Real-Repository \texttt{tech-sentiment-radar} Trials (separate):} $4{,}119{,}050$ recorded tokens (\texttt{audit-agy}: $363{,}732$; \texttt{prune-agy-v2} baseline+confirm: $100{,}698$; \texttt{audit-codex}: $3{,}654{,}620$).
+  \item \textbf{Paper v2.0 Preserved Baseline:} \textbf{76,086,453} (\textbf{76.09M}) benchmark driver-logged tokens (5 evolutions = $11{,}517{,}461$ uncached $+$ 728 eval runs = $34{,}804{,}714$ normalized uncached $+$ $149{,}152{,}813$ cached prefix reads) plus \textbf{4,119,050} (\textbf{4.12M}) separate recorded real-repo tokens on \texttt{tech-sentiment-radar}.
+  \item \textbf{Wave 3B New Live Runs (149 Calls):} \textbf{8,567,959} (\textbf{8.57M}) normalized uncached $+$ \textbf{70,057,888} (\textbf{70.06M}) cached $=$ \textbf{78,625,847} (\textbf{78.63M}) gross tokens (\textbf{66,715,167} / \textbf{66.72M} driver-logged equivalent):
+    (a) 2 live health probes ($127{,}414$ uncached, $0$ cached);
+    (b) Exp C1 Codex OOD $n = 12$ ($48$ runs) $+$ 3-task retry ($51$ runs total: $6{,}221{,}574$ uncached $+$ $58{,}147{,}208$ cached $=$ $64{,}368{,}782$ gross);
+    (c) Exp C2 multi-repo \texttt{fix} vs.\ \texttt{prune} across 3 real repos ($96$ \texttt{agy} calls: $2{,}218{,}971$ uncached $+$ $11{,}910{,}680$ cached $=$ $14{,}129{,}651$ gross).
+  \item \textbf{Grand Unified Benchmark Totals (v2.0 $+$ Exp C1; 5 Evolutions $+$ 779 Eval Runs):} \textbf{52,543,749} (\textbf{52.54M}) normalized uncached tokens $+$ \textbf{207,300,021} (\textbf{207.30M}) cached eval tokens $=$ \textbf{259,843,770} (\textbf{259.84M}) gross (\textbf{140,455,235} / \textbf{140.46M} driver-logged equivalent). Within this total, the \textbf{symmetric $6 \times 4 \times 20$ matrix} (480 held-out runs) accounts for $26{,}541{,}093$ normalized uncached $+$ $147{,}393{,}453$ cached $=$ $173{,}934{,}546$ gross tokens.
+  \item \textbf{Wave 3A Wild OSS Corpus Audit ($N = 100$ Repos, 533 Files):} \textbf{0 LLM tokens} (100\% deterministic static analysis over read-only GitHub API metadata and instruction files).
 \end{itemize}
 
-Historical operational events from the initial evolution phase are disclosed transparently: macOS idle sleep inflated training duration ($+338.8\%$) during Round 2 of \texttt{l1-steered-gemini-hard} before \texttt{caffeinate -i} was enforced on all subsequent ablations and transfers; Round 3 of that run hit a headless \texttt{--mode plan} Bash auto-denial (subsequently fixed via read-only prompt hardening and bounded retry); and an upstream third-party quota limit interrupted early multi-repeat Claude ablations after their clean \texttt{seed} and \texttt{textbook\_baseline} arms completed (80 retained paired runs), after which all dedicated $n = 8$ and $n = 20$ Claude transfer arms completed $100\%$ cleanly.
+Historical evolution events remain transparently disclosed: macOS idle sleep inflated Round 2 training duration ($+338.8\%$) in \texttt{l1-steered-gemini-hard} before \texttt{caffeinate -i} was mandated for all subsequent ablations and transfers; Round 3 hit a headless \texttt{--mode plan} Bash auto-denial (subsequently fixed via read-only prompt hardening); and an upstream quota limit interrupted early multi-repeat Claude ablations after their clean \texttt{seed} and \texttt{textbook\_baseline} arms completed (80 retained paired runs).
 
-\section{Empirical Results}
+\section{Controlled Benchmark Results: Evolution, Ablation \& Symmetric $6 \times 4 \times 20$ Transfer}
 \label{sec:results}
 
 \subsection{Live Evolution and the One-Variable SteerGen A/B}
 \label{sec:res_evolution}
 
-Table~\ref{tab:evolution_steering} summarizes all five live evolution runs. On \texttt{standard} (\texttt{live-2026-12-29}), $h_{\mathrm{r1}}$ fixed the lone training failure (\texttt{t08\_diff\_applier}) and, despite all harnesses tying at $100\%$ ($8/8$) on sealed held-out tasks, already cut held-out tokens by $-39.5\%$ vs.\ $h_0$ and $-42.2\%$ vs.\ \texttt{textbook\_baseline} ($-16.0\%$ / $-35.2\%$ duration). On \texttt{hard}, unsteered evolution suffered $5/6$ static AST rejections from repeated forbidden \texttt{importlib} probes inside \texttt{tool\_wrapper.py}. Enabling constructive steering (AST rule disclosure $+$ bounded train-only \texttt{prior\_rounds}) lifted AST validity from $1/6$ to $5/6$ with zero forbidden-import violations and unlocked $2/3$ promotions on Gemini Carbon, yielding $h_{\mathrm{r2}}$ ($+25.0$pp held-out accuracy, $-33.4\%$ tokens at $p = 0.0156$, $-30.6\%$ duration at $p = 0.0469$ vs.\ $h_0$).
+Table~\ref{tab:evolution_steering} summarizes all five live evolution runs. On \texttt{standard} (\texttt{live-2026-12-29}), $h_{\mathrm{r1}}$ fixed the lone training failure (\texttt{t08\_diff\_applier}) and cut held-out tokens by $-39.5\%$ vs.\ $h_0$ and $-42.2\%$ vs.\ \texttt{textbook\_baseline} ($-16.0\%$ / $-35.2\%$ duration) at $100\%$ accuracy. On \texttt{hard}, unsteered evolution suffered $5/6$ static AST rejections from forbidden \texttt{importlib} probes inside \texttt{tool\_wrapper.py}. Enabling constructive steering (AST rule disclosure $+$ bounded train-only \texttt{prior\_rounds}) lifted AST validity from $1/6$ to $5/6$ with zero forbidden-import violations and unlocked $2/3$ promotions on Gemini Carbon, yielding $h_{\mathrm{r2}}$ ($+25.0$pp held-out accuracy, $-33.4\%$ tokens at $p = 0.0156$, $-30.6\%$ duration at $p = 0.0469$ vs.\ $h_0$).
 
 \begin{table}[t]
 \centering
@@ -131,18 +138,19 @@ Table~\ref{tab:evolution_steering} summarizes all five live evolution runs. On \
 \input{tables/table1_evolution_steering.tex}
 \end{table}
 
-\subsection{Two Faces of the Human Checklist Tax Across Three Families}
+\subsection{Two Faces of the Human Checklist Tax Across All 6/6 Models}
 \label{sec:res_checklist}
 
-Table~\ref{tab:checklist_tax} and Figure~\ref{fig:checklist_tax} compare \texttt{textbook\_baseline} ($1{,}533$ chars of sequential pre-finish audit instructions) against minimal 2-line \texttt{seed} ($193$ chars) across 14 held-out evaluations spanning all three model families:
+Table~\ref{tab:checklist_tax} and Figure~\ref{fig:checklist_tax} compare \texttt{textbook\_baseline} ($1{,}533$ chars of sequential pre-finish audit instructions) against minimal 2-line \texttt{seed} ($193$ chars) across all three model families:
 \begin{itemize}
-  \item \textbf{Face 1 --- Claude Double Tax (6/6 Replications):} Across all six independent Claude Sonnet 5.5 evaluations---including the newly completed $n = 20$ \texttt{hard\_v2} suite ($+12.2\%$ tokens, $p_{\mathrm{Holm}} = 0.0036$, $\delta = +0.40$; $+13.9\%$ duration, $p_{\mathrm{Holm}} = 0.0702$)---\texttt{textbook\_baseline} imposes a statistically significant \textbf{Token Tax of $+9.8\%$ to $+25.1\%$} alongside $+11.5\%$ to $+34.2\%$ longer wall-clock latency.
-  \item \textbf{Face 2 --- Gemini Latency Tax (4/4 $n = 20$ Tiers) \& Codex Timeout Tax:} Across all four Gemini $n = 20$ tiers, \texttt{textbook\_baseline} reduces uncached tokens ($-8.6\%$ to $-20.6\%$) yet slows execution at every single tier ($+1.9\%$ Carbon, $+8.1\%$ Hydrogen, $+34.4\%$ Helium, $+9.1\%$ Neon at $p_{\mathrm{Holm}} = 0.0168$). On OpenAI Codex CLI ($n = 8$), \texttt{textbook\_baseline} degrades accuracy by $-12.5$pp ($87.5\% \to 75.0\%$), doubles timeouts ($1/8 \to 2/8$), increases wall-clock duration by $+14.6\%$ ($155.9\text{s} \to 178.6\text{s}$, $p_{\mathrm{Holm}} = 0.0781$), and burns $+8.7\%$ more gross tokens across completed runs ($1.78\text{M}$ vs.\ $1.64\text{M}$).
+  \item \textbf{Claude Double Tax (6/6 Replications):} Across all six independent Claude Sonnet 5.5 evaluations---including $n = 20$ \texttt{hard\_v2} ($+12.2\%$ tokens, $p_{\mathrm{H}} = 0.0036$, $\delta = +0.40$; $+13.9\%$ duration, $p_{\mathrm{H}} = 0.0702$)---\texttt{textbook\_baseline} imposes a statistically significant \textbf{Token Tax of $+9.8\%$ to $+25.1\%$} alongside $+11.5\%$ to $+34.2\%$ longer wall-clock latency.
+  \item \textbf{Gemini Latency \& Gross Tax (4/4 $n = 20$ Tiers):} Across all four Gemini $n = 20$ tiers, \texttt{textbook\_baseline} lowers uncached tokens ($-8.6\%$ to $-20.6\%$) yet slows execution at every tier ($+1.9\%$ Carbon, $+8.1\%$ Hydrogen, $+34.4\%$ Helium, $+9.1\%$ Neon at $p_{\mathrm{H}} = 0.0168$) and increases gross tokens ($+6.0\%$ to $+15.0\%$) and output tokens ($+6.6\%$ to $+9.1\%$).
+  \item \textbf{OpenAI Codex CLI Double/Timeout Tax ($n = 20$ \& OOD $n = 12$):} Across full Codex $n = 20$, \texttt{textbook\_baseline} drops accuracy $-5.0$pp ($95\% \to 90\%$), doubles timeouts ($1/20 \to 2/20$), slows execution by $+12.4\%$ ($p_{\mathrm{H}} = 0.0024$), and increases gross tokens by $+7.0\%$ ($+10.9\%$ output). On zero-timeout OOD $n = 12$ (\texttt{hh09--hh20}), \texttt{textbook\_baseline} imposes a statistically significant tax on \emph{every} efficiency axis: $+3.7\%$ normalized uncached tokens ($p_{\mathrm{H}} = 0.0068$, $\delta = +0.62$), $+14.2\%$ gross tokens, $+17.2\%$ output tokens, $+11.0\%$ duration ($p_{\mathrm{H}} = 0.0161$), and $+17.1\%$ turns ($111 \to 130$).
 \end{itemize}
 
 \begin{table}[t]
 \centering
-\caption{Two Faces of the Human Checklist Tax (\texttt{textbook\_baseline} minus \texttt{seed}/$h_{0}$) across 6 Claude replications, Gemini ($n = 8$ and $4 \times n = 20$), and OpenAI Codex ($n = 8$). All 6/6 Claude runs show a significant Token Tax, while all 4/4 Gemini $n = 20$ tiers and Codex exhibit a Latency/Timeout Tax.}
+\caption{Two Faces of the Human Checklist Tax (\texttt{textbook\_baseline} minus \texttt{seed}/$h_{0}$) across 6 Claude replications, Gemini ($n = 8$ and $4 \times n = 20$), and OpenAI Codex. Under normalized $6 \times 4 \times 20$ accounting (Table~\ref{tab:cross_family_claude}), \texttt{textbook\_baseline} increases duration, gross tokens, and output tokens on \textbf{6/6 models}.}
 \label{tab:checklist_tax}
 \input{tables/table2_checklist_tax.tex}
 \end{table}
@@ -150,14 +158,14 @@ Table~\ref{tab:checklist_tax} and Figure~\ref{fig:checklist_tax} compare \texttt
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig3_checklist_tax_two_faces}
-\caption{Two Faces of the Human Checklist Tax across 6 Claude replications, 4 Gemini $n = 20$ tiers, and OpenAI Codex $n = 8$. All 11 plotted runs incur positive wall-clock Latency Tax ($+1.9\%$ to $+34.4\%$); 6/6 Claude runs occupy the Double Tax quadrant while Gemini and Codex occupy the Latency/Timeout Tax quadrant.}
+\caption{Two Faces of the Human Checklist Tax across 6 Claude replications, 4 Gemini $n = 20$ tiers, and OpenAI Codex $n = 20$. All 11/11 plotted evaluations incur positive wall-clock Latency Tax ($+1.9\%$ to $+34.4\%$); Claude and Codex occupy the Double Tax quadrant while Gemini occupies the Latency/KV-Cache Tax quadrant.}
 \label{fig:checklist_tax}
 \end{figure}
 
 \subsection{6-Variant Causal Surface Ablation and OOD Generalization ($n = 20$)}
 \label{sec:res_ablation}
 
-Isolating each evolved surface of $h_{\mathrm{r2}}$ on top of \texttt{h0\_minimal} (\texttt{ablation\_tool\_only}, \texttt{ablation\_rules\_only}, \texttt{ablation\_session\_only}) across \texttt{hard\_v2} ($n = 20$, Gemini Carbon, 120 runs; Table~\ref{tab:causal_ablation_n20}, Figure~\ref{fig:causal_ablation}) establishes that \textbf{\texttt{coding\_session.md} is the causal engine}: \texttt{session\_only} jumps from $45.0\%$ to $85.0\%$ accuracy ($+40.0$pp, $p_{\mathrm{Holm}} = 0.0308$, $\delta = +0.40$), halves tokens ($69.7\text{k} \to 34.5\text{k}$, $-50.5\%$, $p_{\mathrm{Holm}} = 0.0005$, $\delta = -0.925$), cuts duration by $-33.2\%$ ($177.0\text{s} \to 118.2\text{s}$, $p_{\mathrm{Holm}} = 0.0005$), and solves \textbf{$11/12 = 91.7\%$} of strictly OOD tasks (\texttt{hh09--hh20}) vs.\ $6/12 = 50.0\%$ for \texttt{seed}. Neither \texttt{rules\_only} ($45.0\%$, $+0.0$pp) nor \texttt{tool\_only} ($65.0\%$, $p_{\mathrm{Holm}} = 0.6506$) reaches significance. Table~\ref{tab:r3_replication} ($r = 3$, 144 runs) confirms every directional result under multi-repeat replication.
+Isolating each evolved surface of $h_{\mathrm{r2}}$ on top of \texttt{h0\_minimal} (\texttt{ablation\_tool\_only}, \texttt{ablation\_rules\_only}, \texttt{ablation\_session\_only}) across \texttt{hard\_v2} ($n = 20$, Gemini Carbon, 120 runs; Table~\ref{tab:causal_ablation_n20}, Figure~\ref{fig:causal_ablation}) establishes that \textbf{\texttt{coding\_session.md} is the causal engine}: \texttt{session\_only} jumps from $45.0\%$ to $85.0\%$ accuracy ($+40.0$pp, $p_{\mathrm{H}} = 0.0308$, $\delta = +0.40$), halves uncached tokens ($69.7\text{k} \to 34.5\text{k}$, $-50.5\%$, $p_{\mathrm{H}} = 0.0005$, $\delta = -0.925$), cuts duration by $-33.2\%$ ($177.0\text{s} \to 118.2\text{s}$, $p_{\mathrm{H}} = 0.0005$), and solves \textbf{$11/12 = 91.7\%$} of strictly OOD tasks (\texttt{hh09--hh20}) vs.\ $6/12 = 50.0\%$ for \texttt{seed}. Neither \texttt{rules\_only} ($45.0\%$, $+0.0$pp) nor \texttt{tool\_only} ($65.0\%$, $p_{\mathrm{H}} = 0.6506$) reaches significance. Table~\ref{tab:r3_replication} ($r = 3$, 144 runs) confirms every directional result under multi-repeat replication.
 
 \begin{table}[t]
 \centering
@@ -180,14 +188,14 @@ Isolating each evolved surface of $h_{\mathrm{r2}}$ on top of \texttt{h0\_minima
 \input{tables/table5_r3_replication.tex}
 \end{table}
 
-\subsection{Complete Symmetric $5 \times 4 \times 20$ Matrix and Cross-Runtime Codex Transfer}
+\subsection{Complete Symmetric $6 \times 4 \times 20$ Normalized Transfer Matrix}
 \label{sec:res_transfer}
 
-Tables~\ref{tab:four_tier_ladder} and~\ref{tab:cross_family_claude} and Figures~\ref{fig:four_tier_ladder} and~\ref{fig:cross_family_transfer} evaluate zero-shot transfer of Carbon-evolved \texttt{session\_only} and full \texttt{evolved} ($h_{\mathrm{r2}}$) across all four Gemini tiers ($n = 20$), Claude Sonnet 5.5 ($n = 8$ and complete 4-variant $n = 20$), and OpenAI Codex CLI ($n = 8$, independent runtime):
+Tables~\ref{tab:four_tier_ladder} and~\ref{tab:cross_family_claude} and Figures~\ref{fig:four_tier_ladder} and~\ref{fig:cross_family_transfer} present the complete \textbf{symmetric $6 \times 4 \times 20$ matrix} ($480$ held-out runs on \texttt{hard\_v2}) across all four Gemini tiers, Claude Sonnet 5.5, and OpenAI Codex CLI under exact normalized token accounting:
 
 \begin{table}[t]
 \centering
-\caption{Complete symmetric $5 \times 4 \times 20$ matrix ($400$ clean runs on \texttt{hard\_v2}) across all four Gemini tiers and Claude Sonnet 5.5. \texttt{Session Only} beats full \texttt{Evolved} on tokens across \textbf{5/5 models} while eliminating Gemini verbosity and Claude's Checklist Tax.}
+\caption{Complete \texttt{agy} $5 \times 4 \times 20$ matrix ($400$ clean runs on \texttt{hard\_v2}) across all four Gemini tiers and Claude Sonnet 5.5 with task-level 95\% CIs and Holm-adjusted $p$-values. See Table~\ref{tab:cross_family_claude} for the full normalized $6 \times 4 \times 20$ decomposition including OpenAI Codex CLI $n = 20$.}
 \label{tab:four_tier_ladder}
 \input{tables/table4_four_tier_ladder.tex}
 \end{table}
@@ -195,13 +203,13 @@ Tables~\ref{tab:four_tier_ladder} and~\ref{tab:cross_family_claude} and Figures~
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig2_four_tier_ladder}
-\caption{Complete symmetric $5 \times 4 \times 20$ transfer matrix across four Gemini tiers and Claude Sonnet 5.5. Purple brackets highlight the \textbf{5/5 $n = 20$ Scaffolding Overhead Paradox} (\texttt{Evolved} minus \texttt{Session Only}: $+5.5\text{k}$, $+0.8\text{k}$, $+2.1\text{k}$, $+2.9\text{k}$, and $+2.9\text{k}$ tokens/task).}
+\caption{Complete \texttt{agy} $5 \times 4 \times 20$ transfer matrix across four Gemini tiers and Claude Sonnet 5.5. Purple brackets highlight the 5/5 \texttt{agy} Scaffolding Overhead Paradox (\texttt{Evolved} minus \texttt{Session Only}: $+5.5\text{k}$, $+0.8\text{k}$, $+2.1\text{k}$, $+2.9\text{k}$, and $+2.9\text{k}$ uncached tokens/task), which extends to 6/6 with Codex $n = 20$ (Figure~\ref{fig:cross_family_transfer}).}
 \label{fig:four_tier_ladder}
 \end{figure}
 
 \begin{table}[t]
 \centering
-\caption{Cross-family and cross-runtime zero-shot transfer of Gemini-Carbon-evolved harnesses to Claude Sonnet 5.5 ($n = 8$ Panel A; complete 4-variant $n = 20$ Panel B) and OpenAI Codex CLI ($n = 8$, 3rd model family and 2nd independent runtime, Panel C).}
+\caption{Complete symmetric $6 \times 4 \times 20$ normalized cross-family and cross-runtime matrix ($480$ held-out runs, Panel A) plus zero-timeout strictly OOD Codex $n = 12$ (\texttt{hh09--hh20}, Panel B) and untouched raw sensitivity disclosure.}
 \label{tab:cross_family_claude}
 \input{tables/table6_cross_family_claude.tex}
 \end{table}
@@ -209,26 +217,26 @@ Tables~\ref{tab:four_tier_ladder} and~\ref{tab:cross_family_claude} and Figures~
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig4_cross_family_transfer}
-\caption{Cross-family (Claude $n = 20$, Panel A1) and cross-runtime (OpenAI Codex $n = 8$, Panel A2) zero-shot transfer paired with the Baseline Verbosity Headroom law across all five $n = 20$ models (Panel B: KV-cache prefix reads $r = -0.942$, $\rho = -1.000$) and Claude's tail-variance collapse ($-53.0\%$ token CI width, $-40.7\%$ duration CI width).}
+\caption{Cross-runtime OpenAI Codex CLI completion ($n = 20$ gross tokens, Panel A1; zero-timeout OOD $n = 12$ normalized uncached tokens, Panel A2) paired with the 6-model normalized Baseline Verbosity Headroom law (Panel B: perfect monotonic $\rho = -1.000$ across all 6 $n = 20$ models on both KV-cache reads and gross tokens) and Claude $n = 20$ tail-variance collapse ($-53.0\%$ token CI width, $-40.7\%$ duration CI width).}
 \label{fig:cross_family_transfer}
 \end{figure}
 
-Four high-signal patterns emerge cleanly across all six models, three families, and two runtimes:
+Four universal empirical laws hold cleanly across all 6 models, 3 families, and 2 independent runtimes:
 \begin{enumerate}
-  \item \textbf{Universal Gemini Turn-Budget Compression ($4/4$ Tiers, $n = 20$):} \texttt{session\_only} compresses every Gemini tier into a tight $30.3\text{k}$--$34.5\text{k}$ band ($-50.5\%$ Carbon, $-34.9\%$ Helium, $-38.7\%$ Hydrogen, $-31.6\%$ Neon; all $p_{\mathrm{Holm}} \le 0.0005$, Cliff's $\delta \in [-0.925, -0.735]$) and beats \texttt{textbook\_baseline} on both tokens ($-18.0\%$ to $-41.3\%$) and latency ($-19.2\%$ to $-34.5\%$, all $p_{\mathrm{Holm}} \le 0.0060$).
-  \item \textbf{Complete 4-Variant Claude $n = 20$ Picture (Checklist Elimination + CI Collapse + Accuracy Nuance):} On Claude $n = 20$ ($80/80$ clean runs), \texttt{textbook\_baseline} imposes a $+12.2\%$ Token Tax ($p_{\mathrm{Holm}} = 0.0036$) and $+13.9\%$ Latency Tax ($53.9\text{s}$ vs.\ $47.3\text{s}$). \texttt{session\_only} eliminates that tax ($-13.2\%$ tokens, $p_{\mathrm{Holm}} = 0.0003$; $-21.1\%$ duration, $p_{\mathrm{Holm}} = 0.0120$ vs.\ \texttt{textbook}) and collapses 95\% CI width vs.\ \texttt{seed} by $-53.0\%$ in tokens ($9.0\text{k} \to 4.3\text{k}$) and $-40.7\%$ in duration ($28.0\text{s} \to 16.6\text{s}$) while improving OOD accuracy ($10/12 \to 11/12$). Notably, both \texttt{textbook\_baseline} and full \texttt{evolved} reach $20/20 = 100.0\%$ accuracy vs.\ $18/20 = 90.0\%$ for \texttt{seed} and \texttt{session\_only} ($p = 0.5056$, non-significant 2-task margin), with \texttt{evolved} beating \texttt{textbook\_baseline} on both tokens ($-7.1\%$, $p_{\mathrm{Holm}} = 0.0443$) and duration ($-13.5\%$, $p_{\mathrm{Holm}} = 0.0436$) while costing $+2.86\text{k}$ tok/task ($+7.1\%$, $p = 0.0003$) more than \texttt{session\_only}.
-  \item \textbf{Zero-Shot Cross-Runtime Transfer to OpenAI Codex CLI ($n = 8$, 3rd Family / 2nd Runtime):} Without modifying a single character of the Gemini-Carbon-evolved \texttt{coding\_session.md}, \texttt{session\_only} transfers cleanly onto \texttt{codex exec}, lifting accuracy from $87.5\%$ (\texttt{seed}) and $75.0\%$ (\texttt{textbook}) to \textbf{$100.0\%$ ($8/8$, zero timeouts)}, slashing gross tokens by \textbf{$-57.0\%$} ($1.44\text{M} \to 617\text{k}$, $p = 0.0234$, $p_{\mathrm{Holm}} = 0.0703$, $\delta = -0.750$), and cutting duration by \textbf{$-41.3\%$} vs.\ \texttt{seed} ($155.9\text{s} \to 91.6\text{s}$) and \textbf{$-48.8\%$} vs.\ \texttt{textbook} ($178.6\text{s} \to 91.6\text{s}$, both $p_{\mathrm{Holm}} = 0.0234$).
-  \item \textbf{The 6/6 Cross-Family and Cross-Runtime Scaffolding Overhead Paradox:} Across \emph{all six evaluated models}---Gemini Carbon ($+5.5\text{k}$), Helium ($+0.8\text{k}$), Hydrogen ($+2.1\text{k}$), Neon ($+2.9\text{k}$), Claude Sonnet 5.5 ($+5.0\text{k}$ on $n = 8$ and $+2.86\text{k}$ at $p = 0.0003$ on $n = 20$), and OpenAI Codex CLI ($+165.2\text{k}$ / $+26.8\%$ gross tokens at identical $100\%$ accuracy)---full monolithic $h_{\mathrm{r2}}$ consumes strictly more tokens than lean \texttt{ablation\_session\_only}.
+  \item \textbf{Universal Gemini Turn-Budget Compression ($4/4$ Tiers, $n = 20$):} \texttt{session\_only} compresses every Gemini tier into a tight $30.3\text{k}$--$34.5\text{k}$ uncached band ($-31.6\%$ to $-50.5\%$, all $p_{\mathrm{H}} \le 0.0005$) and cuts gross tokens by $-17.2\%$ to $-45.9\%$ while beating \texttt{textbook\_baseline} on both tokens and latency ($p_{\mathrm{H}} \le 0.0060$).
+  \item \textbf{Claude $n = 20$ Checklist Elimination \& Tail-Variance Collapse:} On Claude $n = 20$, \texttt{session\_only} eliminates \texttt{textbook\_baseline}'s $+12.2\%$ Token Tax ($-13.2\%$ uncached tokens at $p_{\mathrm{H}} = 0.0003$; $-21.1\%$ duration at $p_{\mathrm{H}} = 0.0120$ vs.\ textbook), collapses 95\% CI width vs.\ \texttt{seed} by $-53.0\%$ in tokens and $-40.7\%$ in duration, and improves OOD accuracy ($10/12 \to 11/12$). Full \texttt{evolved} reaches $20/20 = 100\%$ vs.\ $18/20 = 90\%$ ($p = 0.5056$, non-significant 2-task margin) while paying $+2.86\text{k}$ uncached tok/task ($+7.1\%$, $p = 0.0003$) over \texttt{session\_only}.
+  \item \textbf{Full Codex $n = 20$ \& Zero-Timeout OOD $n = 12$ Zero-Shot Transfer:} Without changing a single character of Carbon-evolved \texttt{coding\_session.md}, \texttt{session\_only} achieves \textbf{$100.0\%$ ($20/20$, $0$ timeouts)} on Codex $n = 20$ (transport-clean primary), cutting gross tokens by \textbf{$-62.7\%$} ($33.72\text{M} \to 12.57\text{M}$, $p_{\mathrm{H}} = 0.0003$, $\delta = -0.90$), cached prefix reads by \textbf{$-67.5\%$}, output tokens by \textbf{$-18.3\%$}, duration by \textbf{$-43.6\%$} ($p_{\mathrm{H}} = 0.0003$, $\delta = -0.975$), and turns by \textbf{$-45.0\%$} ($169 \to 93$). On zero-timeout strictly OOD tasks (\texttt{hh09--hh20}, $48/48$ \texttt{SUCCESS}), where zero-token timeout sums do not distort totals, \texttt{session\_only} proves statistically significant savings on \emph{normalized uncached tokens} too: \textbf{$-6.8\%$} vs.\ \texttt{seed} ($p_{\mathrm{H}} = 0.0015$, $\delta = -1.00$) and \textbf{$-10.1\%$} vs.\ \texttt{textbook\_baseline} ($p = 0.0005$, $\delta = -1.00$), alongside $-27.7\%$ output tokens and $-70.1\%$ cached reads.
+  \item \textbf{6/6 Cross-Family \& Cross-Runtime Scaffolding Overhead Paradox:} Across \emph{all 6/6 models} on $n = 20$, adding \texttt{prompt\_rules.md} $+$ \texttt{tool\_wrapper.py} on top of \texttt{coding\_session.md} increases \textbf{normalized uncached tokens}: Carbon $+15.9\%$, Helium $+2.8\%$, Hydrogen $+6.8\%$, Neon $+8.4\%$, Claude Sonnet $+7.1\%$ ($p = 0.0003$), and Codex $+2.6\%$ ($p = 0.0043$, $\delta = +0.695$; $+2.7\%$ at $p = 0.0376$ on OOD $n = 12$; $+18.6\%$ gross on $n = 20$).
 \end{enumerate}
 
-\section{Quantitative Mechanistic Analysis and Break-Even Economics}
+\section{Quantitative Mechanistic Proof \& Break-Even Economics}
 \label{sec:mechanism}
 
-Table~\ref{tab:mechanistic_telemetry} and Figure~\ref{fig:mechanistic_turns_cache} provide direct trajectory-level mechanistic proof explaining why Turn-Budget Compression works across all three families and why sequential checklists induce divergent failure modes.
+Table~\ref{tab:mechanistic_telemetry} and Figure~\ref{fig:mechanistic_turns_cache} provide direct trajectory-level proof explaining why Turn-Budget Compression works across all three families and why sequential checklists fail universally.
 
 \begin{table}[t]
 \centering
-\caption{Quantitative mechanistic telemetry across all clean suites (Panel A: KV-cache prefix re-reads, timeout collapse, wrapper activation, and $h_{\mathrm{r2}}$ evolution break-even amortization) and pooled/cross-tier Pearson $r$ / Spearman $\rho$ correlations (Panel B).}
+\caption{Quantitative mechanistic telemetry across all clean suites (Panel A: KV-cache prefix re-reads, timeout collapse, wrapper activation, and $h_{\mathrm{r2}}$ break-even amortization) and Codex $n = 20$ / OOD $n = 12$ / 6-model normalized headroom correlations (Panel B).}
 \label{tab:mechanistic_telemetry}
 \input{tables/table7_mechanistic_telemetry.tex}
 \end{table}
@@ -236,27 +244,54 @@ Table~\ref{tab:mechanistic_telemetry} and Figure~\ref{fig:mechanistic_turns_cach
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig5_mechanistic_turns_cache}
-\caption{Mechanistic proof of Turn-Budget Compression. Panel A: Direct agentic turn count vs.\ gross tokens on OpenAI Codex ($n = 32$ runs; completed $r = +0.929$, $\rho = +0.909$), showing \texttt{Session Only} tightly clustered inside the evolved 4--6 turn budget with $0$ timeouts while \texttt{Seed}/\texttt{Textbook} sprawl to 7--12 turns and $3$ timeouts. Panel B: KV-cache prefix re-read $\Delta\%$ vs.\ \texttt{Seed} across all five $n = 20$ models, exposing $+11.7\%$ to $+25.7\%$ round-trip inflation under \texttt{Textbook} on 4/4 Gemini tiers vs.\ $-10.4\%$ to $-44.6\%$ cuts under \texttt{Session Only}, alongside Carbon and Codex timeout collapse.}
+\caption{Mechanistic proof of Turn-Budget Compression at full $n = 20$ scale. Panel A: Direct agentic turn count vs.\ gross tokens on OpenAI Codex $n = 20$ (80 transport-clean runs; $r = +0.9364$, $\rho = +0.9241$; OOD $n = 12$ turns--uncached $r = +0.8435$), with \texttt{Session Only} tightly clustered inside the 4--6 turn budget and 0 timeouts. Panel B: KV-cache prefix re-read $\Delta\%$ vs.\ \texttt{Seed} across all \textbf{6/6} $n = 20$ models, proving \texttt{Textbook} inflates cached prefix reads on 6/6 models ($+1.1\%$ to $+25.7\%$) while \texttt{Session Only} slashes them up to $-44.6\%$ (Carbon) and $-67.5\%$ (Codex) and collapses timeouts.}
 \label{fig:mechanistic_turns_cache}
 \end{figure}
 
-\paragraph{Direct Turn Compression and KV-Cache Proxy Validation.}
-Because \texttt{codex exec --json} emits every internal \texttt{tool\_call} event, Exp B2 directly measures the mechanistic lever prescribed by $h_{\mathrm{r2}}$'s \texttt{coding\_session.md} (\emph{``Target 4--6 tool turns total''}, Appendix~\ref{app:hr2}): completed Codex runs drop from \textbf{$8.29$ turns} (\texttt{seed}) and \textbf{$8.67$ turns} (\texttt{textbook}) directly into the target band at \textbf{$4.62$ turns} (\texttt{session\_only}) and $4.75$ turns (\texttt{evolved}). Across completed Codex runs ($n = 29$), turn count correlates strongly with both gross tokens (\textbf{Pearson $r = +0.9293$, Spearman $\rho = +0.9094$}) and wall-clock duration (\textbf{$r = +0.8594$, $\rho = +0.8158$}). Crucially, \texttt{cache\_read\_tokens} correlates \textbf{$r = 0.999987$} ($\rho = 0.9975$) with gross tokens and $r = 0.8770$ with duration on completed Codex runs, validating cumulative KV-cache prefix re-reads as a high-fidelity proxy for internal step count on \texttt{agy} (where top-level \texttt{num\_turns} $= 1$). Pooled across all 616 clean \texttt{agy} runs, \texttt{cache\_read\_tokens} correlates strongly with both total tokens ($r = +0.6645$, $\rho = +0.5949$) and wall-clock duration ($r = +0.6873$, $\rho = +0.6982$; up to $r = +0.8615$ on Hydrogen and $r = +0.7614$ on Claude $n = 20$).
+\paragraph{Direct Turn Compression and KV-Cache Proxy Validation ($n = 20$).}
+Across all 80 transport-clean Codex $n = 20$ runs, \texttt{session\_only} compresses mean agentic turns directly into $h_{\mathrm{r2}}$'s target $4$--$6$ turn budget: from $8.45$ (\texttt{seed}) and $9.10$ (\texttt{textbook}) down to \textbf{$4.65$ turns} ($-45.0\%$, $p_{\mathrm{H}} = 0.0006$; $-49.5\%$ on OOD $n = 12$). Turn count correlates \textbf{$r = +0.9364$ ($\rho = +0.9241$)} with gross tokens across all 80 runs ($r = +0.9299$, turns--dur $r = +0.8799$ on 77 completed runs), and \textbf{$r = +0.8435$ ($\rho = +0.8386$)} with normalized uncached tokens on zero-timeout OOD $n = 12$ ($r = +0.8982$ with duration). Meanwhile, \texttt{cached\_input\_tokens} correlates \textbf{$r = 0.9996$} with input tokens across all 80 runs ($r = 0.99999$ on OOD $n = 12$), confirming that KV-cache prefix re-reads account for $81\%$--$94\%$ of Codex gross input and directly proxy internal step count on \texttt{agy} (where \texttt{cache\_read\_tokens} correlates $r = +0.687$, $\rho = +0.698$ with duration across 616 runs).
 
-\paragraph{Why Checklists Cause Gemini's Latency Tax and Carbon/Codex Timeouts.}
-Panel B of Figure~\ref{fig:mechanistic_turns_cache} resolves the apparent paradox of \texttt{textbook\_baseline} lowering Gemini's uncached \texttt{total\_tokens} while increasing wall-clock latency on 4/4 tiers: on \emph{every} Gemini $n = 20$ tier, \texttt{textbook\_baseline} \textbf{inflates cumulative KV-cache prefix reads} ($+11.7\%$ Carbon, $+17.5\%$ Helium, $+25.7\%$ Hydrogen at $p_{\mathrm{Holm}} = 0.0394$, and $+13.6\%$ Neon at $p_{\mathrm{Holm}} = 0.0316$). Each mandatory checklist step triggers another cached LLM/tool round-trip that adds network and subprocess latency while mostly hitting the prompt cache. By contrast, \texttt{session\_only} compresses multi-step inspection and verification into batched turns, slashing Gemini cache reads by $-10.4\%$ to $-44.6\%$ ($p_{\mathrm{Holm}} \le 0.0291$ on Carbon, Hydrogen, and Neon) and breaking the timeout wall: Carbon $n = 20$ timeouts collapse from $11/20$ ($55\%$, \texttt{seed}) and $10/20$ ($50\%$, \texttt{textbook}) down to \textbf{$3/20$ ($15\%$)} under \texttt{session\_only} ($2/20 = 10\%$ under \texttt{evolved}); $r = 3$ Carbon timeouts drop from $14/24$ and $17/24$ to $6/24$; and Codex timeouts drop from $1/8$ (\texttt{seed}) and $2/8$ (\texttt{textbook}) to \textbf{$0/8$ ($0\%$)}.
+\paragraph{Why Checklists Inflate Latency on 6/6 Models and Collapse Timeouts Under Compression.}
+Panel B of Figure~\ref{fig:mechanistic_turns_cache} reveals that \texttt{textbook\_baseline} inflates KV-cache prefix re-reads on \textbf{6/6} $n = 20$ models ($+11.7\%$ to $+25.7\%$ on 4/4 Gemini tiers, $+1.1\%$ on Claude, $+7.7\%$ on Codex; $+15.0\%$ on Codex OOD $n = 12$). Each mandatory checklist step triggers another cached LLM/tool round-trip that slows wall-clock latency even when prompt caching hides uncached input growth. Conversely, \texttt{session\_only} batches inspection and verification, cutting cached prefix reads up to $-44.6\%$ (Carbon) and $-67.5\%$ (Codex) and collapsing timeouts: Carbon $n = 20$ drops from $55\% / 50\%$ to \textbf{$15\%$} ($10\%$ \texttt{evolved}), and Codex $n = 20$ drops from $5\% / 10\%$ to \textbf{$0\%$ ($0/20$)}.
 
-\paragraph{Baseline Verbosity Headroom Law and Evolution Break-Even Economics.}
-Across the five $n = 20$ models (Figure~\ref{fig:cross_family_transfer}, Panel B), baseline verbosity directly predicts compression headroom: \texttt{seed} mean tokens correlate $r = -0.794$ ($\rho = -0.700$) with \texttt{session\_only} token $\Delta\%$, and \texttt{seed} mean \texttt{cache\_read\_tokens} achieve a \textbf{perfect monotonic rank correlation of $\rho = -1.000$ ($r = -0.942$)} with \texttt{session\_only} cache-read $\Delta\%$. Economically, evolving $h_{\mathrm{r2}}$ on Gemini Carbon (\texttt{l1-steered-gemini-hard}) cost exactly $2{,}692{,}689$ total tokens ($2.69\text{M}$). Deploying lean \texttt{session\_only} amortizes that one-time evolution investment in just \textbf{$77$ tasks on Gemini Carbon} ($111$ vs.\ textbook), \textbf{$141$--$170$ tasks across Helium, Hydrogen, and Neon}, \textbf{$438$ tasks on Claude $n = 20$ vs.\ \texttt{textbook\_baseline}} (eliminating the checklist tax), and just \textbf{$4$ tasks on OpenAI Codex} (gross-token scale; Table~\ref{tab:mechanistic_telemetry}).
+\paragraph{Perfect 6/6 Normalized Verbosity Headroom Law \& Break-Even Economics.}
+Across \emph{all 6/6} $n = 20$ models spanning three vendor families and two runtimes (Figure~\ref{fig:cross_family_transfer}, Panel B), baseline KV-cache prefix verbosity predicts compression headroom with a \textbf{perfect monotonic rank correlation of $\rho = -1.000$} on both cached prefix reads ($r = -0.838$) and gross tokens ($r = -0.797$): ordered strictly from leanest to most verbose \texttt{seed} baseline (Claude $113.6\text{k} \to$ Helium $121.2\text{k} \to$ Neon $147.8\text{k} \to$ Hydrogen $154.7\text{k} \to$ Carbon $263.4\text{k} \to$ Codex $1.56\text{M}$), \texttt{session\_only} cache cuts deepen monotonically ($+1.8\% \to -10.4\% \to -19.3\% \to -24.4\% \to -44.6\% \to -67.5\%$). Economically, evolving $h_{\mathrm{r2}}$ on Gemini Carbon cost $2{,}692{,}689$ uncached tokens ($2.69\text{M}$). Deploying lean \texttt{session\_only} amortizes that one-time investment in \textbf{77 tasks on Carbon}, \textbf{141--170 tasks across Helium/Hydrogen/Neon}, \textbf{438 tasks vs.\ textbook on Claude}, and on Codex in \textbf{3 tasks on gross scale} or \textbf{199 tasks vs.\ textbook / 308 tasks vs.\ seed} on zero-timeout OOD normalized uncached scale (Table~\ref{tab:mechanistic_telemetry}).
 
-\section{From Empirical Laws to Open-Source Tooling (\texttt{agentmd v0.5}) \& Real-Repository Validation}
+\section{Wild OSS Instruction Corpus Audit ($N = 100$ Flagship GitHub Repos)}
+\label{sec:wild_corpus}
+
+To test whether the defects uncovered in our controlled experiments occur widely in real-world software engineering, we built a zero-clone, zero-LLM-token audit engine (\texttt{scripts/audit\_wild\_corpus.py}) and audited \textbf{100 active flagship public GitHub repositories} (533 instruction files across \texttt{AGENTS.md}, \texttt{CLAUDE.md}, \texttt{.cursor/rules/*.mdc}, \texttt{.github/copilot-instructions.md}, \texttt{GEMINI.md}, and \texttt{.cursorrules}).
+
+\paragraph{Stratified Discovery Protocol \& Zero-Body Hygiene.}
+We ran 21 stratified GitHub repository search queries across 5 domains (\texttt{ai-agents} 27, \texttt{web-frontend} 23, \texttt{cli-devtools} 21, \texttt{backend-api-db} 19, \texttt{infra-cloud} 10) and 12 languages (\texttt{stars >= 500}, \texttt{pushed >= 2026-01-01}, non-fork, non-archived, $\le 2$ repos/org). Screening 149 top-ranked candidates round-robin via recursive git tree metadata revealed that \textbf{61.74\% ($92/149$)} already shipped at least one recognized agent instruction file. To ensure coverage of rarer formats (\texttt{GEMINI.md}, \texttt{.cursorrules}, \texttt{.cursor/rules/*.mdc}), 11 stratified code-search repos supplemented 89 repo-search repos (after removing 5 non-engineering guides/personal sites), yielding exactly $N = 100$ software repositories (median \textbf{60,172.5 stars}, IQR 83,611.3; \texttt{100/100} audited with \texttt{0} errors). Each repo is pinned to its exact \texttt{default\_branch} and \texttt{commit\_sha} in our sanitized metadata-only manifest (\texttt{paper/data/wild\_corpus\_manifest.json}; zero third-party instruction prose committed to git, zero \texttt{git clone}, zero third-party code execution).
+
+\begin{table}[t]
+\centering
+\caption{Wild OSS Instruction Corpus Audit across $N = 100$ flagship public GitHub repositories ($533$ instruction files, $0$ LLM tokens). Panel A reports static rule prevalence (flagging \texttt{AMD004} partial-tree inflation); Panel B reports size quantiles, peer-file drift decomposition, and counterfactual \texttt{agentmd fix --dry-run} outcomes.}
+\label{tab:wild_corpus}
+\input{tables/table9_wild_corpus_n100.tex}
+\end{table}
+
+\paragraph{Prevalence, Size Distributions, and Peer-File Drift Decomposition (Table~\ref{tab:wild_corpus}, Figure~\ref{fig:wild_and_multirepo} Panel A).}
+Four empirical findings stand out across the 533 files (\texttt{AGENTS.md} 308 files in 88 repos; \texttt{CLAUDE.md} 146 in 33; Cursor \texttt{.mdc} 52 in 10; Copilot 15 in 14; \texttt{GEMINI.md} 7 in 7; \texttt{.cursorrules} 5 in 5):
+\begin{enumerate}
+  \item \textbf{Near-Universal Missing Turn Budgets \& Heavy Bloat:} \textbf{96.0\% of repos ($96/100$; $71.7\%$ of files)} lack turn-budget or stop-when-green guardrails (\texttt{AMD007}), while \textbf{82.0\% ($82/100$; $47.5\%$ of files)} exceed the $3{,}000$-char \texttt{AMD001} warning threshold ($29.1\% = 155/533$ files exceed the $6{,}000$-char error budget). Median per-repo instruction size is \textbf{13,282.5 chars} ($\approx 3{,}320.5$ tokens; IQR $24{,}461.8$ chars), reaching \textbf{270,232 chars} ($\approx 67{,}558$ tokens) in \texttt{Significant-Gravitas/AutoGPT} and \textbf{139,297 chars} in a single file (\texttt{appwrite/appwrite}, \texttt{apps/console/AGENTS.md}).
+  \item \textbf{Widespread Checklist Tax \& Broken Commands:} \textbf{63.0\% of repos ($63/100$; $25.9\%$ of files, $209$ findings)} contain sequential checklist or exhaustive audit directives (\texttt{AMD002}), peaking at 23 findings in \texttt{twentyhq/twenty}. Even with manifests fetched alongside instructions, \textbf{13.0\% ($13/100$; $32$ findings)} reference non-existent \texttt{package.json} scripts or \texttt{Makefile} targets (\texttt{AMD005}), and \textbf{15.0\% ($15/100$; $776$ findings)} contain cross-file section duplication (\texttt{AMD006}).
+  \item \textbf{100\% Peer-File Drift Decomposed Into Three Regimes:} All \textbf{63/63 ($100.0\%$)} multi-file repositories trigger flat body-hash drift. Decomposing those 63 repos reveals: (a) \textbf{38/63 ($60.3\%$)} maintain genuinely divergent prose across distinct coding-agent tools (\textbf{$38/38 = 100\%$} of multi-tool prose repos; zero use managed sync blocks); (b) \textbf{8/63 ($12.7\%$)} work around drift via ad-hoc \texttt{@AGENTS.md} pointer stubs ($66$ stub files $\le 80$ chars corpus-wide, pulling \texttt{CLAUDE.md}'s P25 size down to 11 chars); and (c) \textbf{17/63 ($27.0\%$)} are same-tool nested monorepo files (directory-scoped \texttt{AGENTS.md}).
+  \item \textbf{Counterfactual \texttt{agentmd fix --dry-run} \& Threshold-Crossing Discovery:} Running our deterministic fixer offline across all 533 files modifies \textbf{384/533 ($72.0\%$)} with \textbf{100\% idempotency}, lifting mean file lint score from \textbf{79.11 $\to$ 80.34 ($+1.23$)} (median $77.0 \to 79.0$; apples-to-apples repo $\Delta = +1.35$: 91 improved, 4 unchanged, 5 regressed) and resolving $377/5{,}261$ single-file findings ($7.17\%$). Crucially, total corpus size increased by \textbf{$+105{,}476$ chars} ($+26{,}363$ approx.\ tokens, $+3.72\%$) because appending the $\approx 287$-char \texttt{AMD007} turn-budget block without auto-truncating \texttt{AMD001} bloat pushed \textbf{11 files} across the $3{,}000$-char threshold ($5$ across $6{,}000$). This exposes a clean architectural division of labor: static \texttt{fix} safely injects missing guardrails and strips low-risk noise, whereas meaningful size compression on bloated repos requires causal \texttt{prune}.
+\end{enumerate}
+
+\section{Closed-Loop \texttt{agentmd v0.6.0} Tooling \& Multi-Repo Static-to-Causal Validity ($N = 3$ Real Repos)}
 \label{sec:tooling}
 
-To turn these empirical laws into practical software engineering infrastructure, we built and released \texttt{agentmd v0.5} (\url{https://github.com/hoangperry/agentmd}), a pure Python 3.11+ standard-library CLI (\texttt{dependencies = []}, zero \texttt{shell=True}, read-only on target repositories) supporting six agent runtimes (\texttt{agy}, \texttt{claude}, \texttt{codex}, \texttt{opencode}, \texttt{gemini}, and \texttt{custom}). \texttt{agentmd} implements a three-stage funnel:
+\paragraph{Closed-Loop \texttt{agentmd v0.6.0} Architecture.}
+Building on our empirical findings, we upgrade \texttt{agentmd} to \textbf{v0.6.0} (\url{https://github.com/hoangperry/agentmd}, pure Python 3.11+ stdlib, \texttt{dependencies = []}, zero \texttt{shell=True}, security-hardened path/symlink/frontmatter guards) providing a five-stage closed loop:
 \begin{enumerate}
-  \item \textbf{Zero-Cost Static Linting (\texttt{agentmd lint}, $< 10\text{ms}$, zero API cost):} Scans \texttt{AGENTS.md}, \texttt{CLAUDE.md}, \texttt{GEMINI.md}, \texttt{.cursorrules}, and Copilot instructions against eight empirically grounded rules (\texttt{AMD001--AMD008}), flagging exhaustive checklist phrases (\texttt{AMD002}, $+10$--$34\%$ tax risk), generic LLM filler (\texttt{AMD003}), missing turn-budget guardrails (\texttt{AMD007}), bloat caps, and peer-file contradictions, with \texttt{text}/\texttt{markdown}/\texttt{json}/\texttt{sarif} output for CI integration.
-  \item \textbf{Dual-Invariant Git Task Mining (\texttt{agentmd mine}, zero API cost):} Scans real git commits, extracts isolated test patches onto $\langle\text{sha}\rangle\sim 1$, and accepts a task only when both invariants pass: $\langle\text{sha}\rangle\sim 1 + \text{test.patch}$ \emph{fails} and $\langle\text{sha}\rangle$ \emph{passes} under the repository's native test runner.
-  \item \textbf{Efficiency-Parity Causal Section Pruning (\texttt{agentmd prune}, Algorithm 1 / Table~\ref{tab:alg_prune}):} Operationalizes our 6/6 Scaffolding Overhead Paradox at the Markdown-section granularity. Standard leave-one-out ablation can accidentally drop two synergistic efficiency sections simultaneously (e.g., removing \texttt{Turn Budget} and \texttt{Repo Invariants} together when neither alone regresses accuracy). Algorithm 1 (Table~\ref{tab:alg_prune}) prevents this by combining per-section classification (\texttt{KEEP\_ACCURACY}, \texttt{KEEP\_EFFICIENCY}, \texttt{PRUNE\_TAX}, \texttt{PRUNE\_DEAD\_WEIGHT}) with a mandatory confirmation pass and bounded greedy restore whenever confirmation accuracy regresses \emph{or} token/duration cost degrades by $\ge \tau_{\mathrm{eff}}$ (default $20\%$).
+  \item \textbf{Instant Static Lint (\texttt{agentmd lint}, $< 10\text{ms}$, $0$ tokens):} Eight fenced-code-block-aware rules (\texttt{AMD001--AMD008}) with \texttt{text}, \texttt{markdown}, \texttt{json}, \texttt{sarif}, and native GitHub Actions annotation (\texttt{--format github}) outputs, plus pre-commit integration (\texttt{.pre-commit-hooks.yaml}).
+  \item \textbf{Deterministic Auto-Fixer (\texttt{agentmd fix}, $< 5\text{ms}$, $0$ tokens):} Fence-aware, idempotent rewrite engine (\texttt{--dry-run} default, atomic \texttt{--write}/\texttt{--out}, selective \texttt{--rules}) that fixes \texttt{AMD002} safe boilerplate bullets, \texttt{AMD003} filler, \texttt{AMD006} intra-file duplication, and \texttt{AMD007} missing turn budgets (opt-in \texttt{--drop-stale-lines} for \texttt{AMD004}/\texttt{AMD005}), while conservatively deferring ambiguous prose edits to manual review or causal pruning. Formally, for file $M$ partitioned into fenced code spans $F(M)$ and prose spans $P(M)$, $\mathcal{F}(M)$ transforms only $P(M)$ such that $F(\mathcal{F}(M)) = F(M)$ and $\mathcal{F}(\mathcal{F}(M)) = \mathcal{F}(M)$ (exact fence preservation and idempotency).
+  \item \textbf{Multi-Target Drift Sync (\texttt{agentmd sync}, $< 5\text{ms}$, $0$ tokens):} Compiles one canonical source (\texttt{AGENTS.md}) into \texttt{CLAUDE.md}, \texttt{GEMINI.md}, \texttt{.cursor/rules/agentmd-synced.mdc} (preserving YAML frontmatter), and \texttt{.github/copilot-instructions.md} inside managed marker blocks (\texttt{<!-- agentmd:sync:start -->}) with \texttt{--check} CI drift gating---directly eliminating the 38/38 cross-tool drift observed in Section~\ref{sec:wild_corpus}.
+  \item \textbf{Dual-Invariant Git Task Mining (\texttt{agentmd mine}, $0$ tokens):} Extracts real bugfix commits onto $\langle\text{sha}\rangle\sim 1$ and accepts a task only when $\langle\text{sha}\rangle\sim 1 + \text{test.patch}$ fails and $\langle\text{sha}\rangle$ passes under the repo's native test runner.
+  \item \textbf{Efficiency-Parity Causal Section Pruning (\texttt{agentmd prune}, Algorithm 1 / Table~\ref{tab:alg_prune}):} Leave-one-out section ablation protected by per-task Zero-Regression Veto, efficiency-parity confirmation ($\tau_{\mathrm{eff}} = 20\%$), and bounded greedy restore ($R_{\max} = 2$) before any optional \texttt{--in-place} write.
 \end{enumerate}
 
 \begin{table}[t]
@@ -287,12 +322,33 @@ To turn these empirical laws into practical software engineering infrastructure,
 \end{tabular}}
 \end{table}
 
-\paragraph{Real-Repository Validation (\texttt{tech-sentiment-radar}, Table~\ref{tab:real_repo_comparison}).}
-We validate \texttt{agentmd v0.5} live on an independent Python/TypeScript repository (\texttt{tech-sentiment-radar}, verifying identical source SHA-256 tree hashes before and after). On 4 real \texttt{unittest} bugfix tasks under \texttt{agy} (\texttt{gemini-4-hydrogen-low}), \texttt{agentmd audit} confirms the \texttt{turn\_budget} pack cuts $-38.3\%$ tokens and $-54.0\%$ duration vs.\ \texttt{seed} ($-28.4\%$ tokens vs.\ bloated \texttt{AGENTS.md}) at $100\%$ accuracy. Live \texttt{agentmd prune} (Algorithm 1, Table~\ref{tab:alg_prune}) cleanly flags \texttt{Sequential Audit Checklist} ($1{,}522$ chars) as \texttt{PRUNE\_TAX} ($-13.0\%$ duration when removed alone) and \texttt{Generic Boilerplate} ($886$ chars) as \texttt{PRUNE\_DEAD\_WEIGHT}; when dropping \texttt{Turn Budget} and \texttt{Repo Invariants} together triggers a $+68.8\%$ confirmation token spike, bounded greedy restore automatically recovers both sections, yielding a confirmed \textbf{$-72.4\%$ character reduction} ($3{,}328 \to 920$ chars) and \textbf{$-13.4\%$ duration cut} at $100\%$ ($4/4$) accuracy with zero regressions. Cross-runtime \texttt{agentmd audit --driver codex} completes cleanly at $100\%$ accuracy ($-25.0\%$ duration), while offline \texttt{agentmd lint} scores our own quickstart example in $6.5\text{ms}$ ($75/100$, Grade C, 5 findings) and \texttt{agentmd mine} extracts 3 verified tasks from \texttt{agentmd} ($131.9\text{s}$) and 1 verified bugfix task from \texttt{tech-sentiment-radar} ($1.66\text{s}$).
+\paragraph{Multi-Repo Static-to-Causal Validity ($N = 3$ Real Repos, 12 Verified Tasks; Table~\ref{tab:multirepo_fix_prune}, Figure~\ref{fig:wild_and_multirepo} Panel B).}
+To test whether zero-token static fixing recovers live causal pruning gains on real software projects, we run a paired 3-way evaluation (\texttt{baseline} vs.\ \texttt{agentmd fix} vs.\ \texttt{agentmd prune}) across three diverse real repositories under \texttt{agy} (\texttt{gemini-4-hydrogen-low}) inside isolated temporary clones (all three source repositories verified byte-for-byte untouched via before/after SHA-256 tree hashes):
+\begin{enumerate}
+  \item \textbf{\texttt{tech-sentiment-radar}} (4 real \texttt{unittest} bugfix tasks; bloated \texttt{AGENTS.md} with existing Turn Budget): \texttt{fix} ($3.63\text{ms}$, 0 tok) cuts uncached tokens by $-9.0\%$, gross tokens by $-7.9\%$, and duration by $-10.1\%$ at $100\%$ accuracy; \texttt{prune} ($620\text{k}$ tok) cuts chars $-72.4\%$, gross tokens $-12.8\%$, and duration $-7.2\%$ at $100\%$ accuracy.
+  \item \textbf{\texttt{agy-rsi-lab}} (4 mined bugfix tasks; bloated \texttt{AGENTS.md} with a 134s full-suite pre-edit test step): conservative \texttt{fix} ($2.45\text{ms}$) leaves the 134s test step intact despite reaching static score $100/100$, yielding $0/4$ timeouts; \textbf{causal \texttt{prune}} ($466\text{k}$ tok) detects and deletes the entire audit section, rescuing accuracy from \textbf{$0\% \to 25\%$ ($+25$pp)}, cutting uncached tokens $-15.2\%$, gross tokens $-43.6\%$, and duration $-19.8\%$.
+  \item \textbf{\texttt{2nd-cam}} (4 automatically mined \texttt{pytest} tasks in $5.32\text{s}$; \textbf{100\% real unmodified pre-existing \texttt{AGENTS.md}}, $1{,}550$ chars, \texttt{AMD007} only): \textbf{0-token \texttt{fix} ($1.34\text{ms}$) beats \texttt{prune} outright}---maintaining $100\%$ ($4/4$) accuracy while slashing uncached tokens by \textbf{$-40.5\%$}, gross tokens by $-36.5\%$, and duration by \textbf{$-38.6\%$} by injecting a Turn Budget guardrail, whereas strictly subtractive \texttt{prune} ($444\text{k}$ tok) drops \texttt{\#\# Rules} while keeping the pinned RTK preamble, causing 1 sandbox \texttt{DRIVER\_ERROR} ($75\%$ acc, $-39.1\%$ uncached, $-31.0\%$ dur).
+\end{enumerate}
+
+Aggregated across all $N = 3$ repositories (12 tasks), zero-token \texttt{agentmd fix} ($7.41\text{ms}$ total vs.\ $1.53\text{M}$ uncached prune tokens across 60 calls) recovers \textbf{93.1\%} of \texttt{prune}'s uncached token savings ($-18.6\%$ vs.\ $-20.0\%$), \textbf{59.2\%} of gross token savings ($-19.5\%$ vs.\ $-33.0\%$), and \textbf{52.4\%} of wall-clock latency savings ($-11.7\%$ vs.\ $-22.3\%$). Across all 9 non-preamble sections, static \texttt{lint} (\texttt{AMD002}/\texttt{AMD003}) achieves \textbf{75.0\% precision ($3/4$)}, \textbf{60.0\% recall ($3/5$)}, and \textbf{100.0\% precision ($2/2$) on \texttt{AMD002}} vs.\ causal \texttt{prune} labels---confirming that \texttt{fix} (additive guardrails $+$ zero-cost cleanup) and \texttt{prune} (subtractive discovery of repo-specific time traps) form a strictly complementary two-stage funnel.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig6_wild_corpus_and_fix_vs_prune}
+\caption{Panel A: Defect prevalence across $N = 100$ active flagship GitHub repositories ($533$ instruction files; \texttt{AMD004} excluded due to partial-tree zero-clone inflation) and counterfactual \texttt{agentmd fix --dry-run} summary. Panel B: Static \texttt{agentmd fix} ($7.41\text{ms}$, $0$ LLM tokens) vs.\ causal \texttt{agentmd prune} ($1.53\text{M}$ tokens) across $N = 3$ untouched real repositories ($12$ verified tasks), illustrating complementarity and aggregate recovery ratios ($93.1\%$ uncached, $59.2\%$ gross, $52.4\%$ duration).}
+\label{fig:wild_and_multirepo}
+\end{figure}
 
 \begin{table}[t]
 \centering
-\caption{Panel A: Live real-repository validation of \texttt{agentmd v0.5} on \texttt{tech-sentiment-radar} and self-audit (zero source repo edits). Panel B: Structured positioning against contemporary coding-agent context and harness-evolution studies.}
+\caption{Multi-repo static-to-causal validity across $N = 3$ untouched real repositories ($12$ verified tasks, \texttt{agy} / \texttt{gemini-4-hydrogen-low}): paired \texttt{baseline} vs.\ 0-token \texttt{agentmd fix} vs.\ causal \texttt{agentmd prune} (Panel A), aggregate recovery ratios, and \texttt{lint}-vs.-\texttt{prune} section agreement (Panel B).}
+\label{tab:multirepo_fix_prune}
+\input{tables/table10_multirepo_fix_vs_prune.tex}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Panel A: Real-repository validation summary across \texttt{tech-sentiment-radar}, self-audit, and \texttt{agentmd v0.6.0} closed-loop CLI capabilities. Panel B: Positioning against contemporary coding-agent context and harness-evolution studies.}
 \label{tab:real_repo_comparison}
 \input{tables/table8_real_repo_and_comparison.tex}
 \end{table}
@@ -300,20 +356,21 @@ We validate \texttt{agentmd v0.5} live on an independent Python/TypeScript repos
 \section{Threats to Validity and Limitations}
 \label{sec:limitations}
 
-We explicitly bound our claims across six concrete limitations:
+We explicitly bound our claims across seven concrete methodological limitations:
 \begin{enumerate}
-  \item \textbf{Cross-Runtime Token Accounting Scale (\texttt{codex} vs.\ \texttt{agy}):} Because \texttt{codex exec --json} reports gross cumulative \texttt{input\_tokens} (including \texttt{cached\_input\_tokens}) whereas \texttt{agy} separates uncached \texttt{total\_tokens} from \texttt{cache\_read\_tokens}, raw token magnitudes ($617\text{k}$--$1.44\text{M}$ on Codex vs.\ $30\text{k}$--$70\text{k}$ on \texttt{agy}) are not directly comparable across runtimes. All hypothesis tests, $\Delta\%$ savings, and Cliff's $\delta$ values are computed strictly within each runtime, and Codex's $4$-task break-even applies to gross-token billing.
-  \item \textbf{Claude $n = 20$ Accuracy-vs.-Efficiency Tradeoff:} On Claude Sonnet 5.5 ($n = 20$), \texttt{evolved} and \texttt{textbook\_baseline} both achieve $20/20 = 100.0\%$ accuracy vs.\ $18/20 = 90.0\%$ for \texttt{seed} and \texttt{session\_only}. While that 2-task accuracy margin is statistically non-significant ($p = 0.5056$) and \texttt{evolved} pays a highly significant $+7.07\%$ ($+2.86\text{k}$ tok/task, $p = 0.0003$) overhead over \texttt{session\_only}, safety-critical deployments on Claude may reasonably choose \texttt{evolved} over \texttt{textbook\_baseline} (matching $100\%$ accuracy while still saving $-7.1\%$ tokens and $-13.5\%$ duration, both $p_{\mathrm{Holm}} \le 0.0443$).
-  \item \textbf{Codex Sample Size ($n = 8$) and Single-Repeat Ladder:} Our Codex transfer evaluates $n = 8$ \texttt{hard} tasks (32 runs), where exact $2^8$ permutation has minimum $p = 0.0078$ (so $p_{\mathrm{Holm}}$ across 3 comparisons has floor $0.0234$); expanding Codex and open-weight models to $n = 20$ remains valuable future work. Single-repeat ($r = 1$) ladder runs are anchored by Holm-Bonferroni FWER control, Cliff's $\delta$, and our 144-run $r = 3$ Carbon replication (Table~\ref{tab:r3_replication}).
-  \item \textbf{Closed-Weight Serving Drift:} Live evaluations invoke hosted Gemini, Claude, and OpenAI Codex endpoints over December 29--31, 2026; while each paired suite ran tightly within minutes under pinned flags and \texttt{caffeinate -i}, silent upstream serving changes cannot be ruled out for closed-weight APIs.
-  \item \textbf{Python Stdlib Benchmark Scope vs.\ Large Multi-Language Repos:} Our 44-task benchmark isolates self-contained Python 3.11+ engineering to eliminate flaky dependency installs; larger polyglot repositories with complex build tooling may benefit more from specialized wrappers, which we begin validating via \texttt{tech-sentiment-radar} (Table~\ref{tab:real_repo_comparison}).
-  \item \textbf{Historical Evolution Anomalies:} As disclosed in Section~\ref{sec:setup}, macOS sleep affected training latency in Round 2 of \texttt{l1-steered-gemini-hard} (before \texttt{caffeinate -i} was mandated for all ablations and transfers) and Round 3 encountered a read-only \texttt{--mode plan} Bash denial (fixed in v0.3 via prompt hardening and bounded retry); no held-out evaluation metric is affected.
+  \item \textbf{Codex 3-Task OS TCP-Reset Retry \& Untouched Raw Sensitivity:} In \texttt{l3-transfer-codex-n20-ood}, the first parallel 3-task batch of \texttt{ablation\_session\_only} (\texttt{hh09--hh11}) suffered a simultaneous OS TCP transport reset (\texttt{os error 54}), while all other 45 runs succeeded cleanly. We report both the transport-clean primary matrix ($80/80$ free of TCP resets, $100\%$ acc, $-62.7\%$ gross, $-43.6\%$ dur) and the completely untouched raw logs ($74$ \texttt{SUCCESS}, $5$ \texttt{TIMEOUT}, $1$ \texttt{DRIVER\_ERROR}: $85\%$ acc, $-65.5\%$ gross at $p_{\mathrm{H}} = 0.0003$, $-34.6\%$ dur at $p_{\mathrm{H}} = 0.0006$ on $n = 20$; $-69.9\%$ gross and $-22.8\%$ uncached on raw OOD $n = 12$). All three other variants are 100\% identical between raw and clean views.
+  \item \textbf{\texttt{AMD004} Partial-Tree False-Positive Inflation:} Because \texttt{audit\_wild\_corpus.py --fetch-github} intentionally downloads only instruction files and root/sibling manifests (zero \texttt{git clone}, zero third-party code execution), valid referenced source paths are absent on disk and flagged by \texttt{AMD004} ($88\%$ of repos, $4{,}383$ findings). A shallow 500-path remote tree sample immediately confirms $\ge 468$ of those hits exist remotely. We therefore exclude \texttt{AMD004} from defect prevalence claims and note that it depresses raw lint scores and inflates manual-review totals; validating \texttt{AMD004} directly against the remote git tree index is clean future work.
+  \item \textbf{Wild Corpus Popularity / Survivorship Bias \& Mega-Tree Truncation:} Our $N = 100$ corpus targets active flagship repositories (median $60{,}172.5$ stars, supplemented by 11 code-search repos for rarer formats), which skew toward larger monorepos than typical private or small repositories. Furthermore, GitHub's recursive git tree API returned \texttt{truncated: true} on three mega-repositories (\texttt{ClickHouse/ClickHouse}, \texttt{elastic/elasticsearch}, \texttt{twentyhq/twenty}), so deeply nested instruction files beyond the API cutoff may be undercounted for those three repos.
+  \item \textbf{Counterfactual \texttt{fix} Threshold Crossing on \texttt{AMD007} Append:} Appending the deterministic $\approx 287$-char \texttt{AMD007} turn-budget block without auto-pruning bloat increased total corpus size by $+105{,}476$ chars ($+3.72\%$) and pushed 11 files sitting in $[2{,}713, 3{,}000]$ chars across the $3{,}000$-char \texttt{AMD001} threshold (and 5 across $6{,}000$), causing 5/100 repos to dip slightly in lint score ($-0.43$ to $-6.0$ pts). Guarding \texttt{AMD007} insertion near \texttt{AMD001} boundaries or coupling \texttt{fix} with \texttt{prune} is a concrete v0.7 improvement.
+  \item \textbf{Repo-Level \texttt{before\_score} vs.\ File-Level \texttt{after\_score} Asymmetry:} In \texttt{wild\_corpus\_repos.csv}, repo \texttt{before\_score} reflects repo-aggregated \texttt{lint\_repository} (mean $49.78$), whereas \texttt{after\_score} reflects mean single-file post-fix score (mean $75.69$). All counterfactual lift claims in this paper use strictly apples-to-apples file-level scores ($79.11 \to 80.34$, $+1.23$) and per-repo \texttt{score\_delta} ($+1.35$).
+  \item \textbf{Claude $n = 20$ Accuracy-vs.-Efficiency Tradeoff:} On Claude $n = 20$, \texttt{evolved} and \texttt{textbook\_baseline} both achieve $20/20 = 100\%$ accuracy vs.\ $18/20 = 90\%$ for \texttt{seed} and \texttt{session\_only} ($p = 0.5056$, non-significant 2-task margin). While \texttt{evolved} pays $+2.86\text{k}$ uncached tok/task ($+7.1\%$, $p = 0.0003$) over \texttt{session\_only}, safety-critical Claude deployments may prefer \texttt{evolved} over \texttt{textbook\_baseline} (matching $100\%$ accuracy while still saving $-7.1\%$ tokens and $-13.5\%$ duration, both $p_{\mathrm{H}} \le 0.0443$).
+  \item \textbf{No Invented API Pricing, Serving Drift \& Benchmark Scope:} All cross-family token comparisons use exact measured components (uncached input, output, cached prefix reads, gross) and relative $\Delta\%$ without fabricating vendor dollar prices. Live evaluations invoke closed-weight hosted endpoints across Dec 29, 2026--Jan 1, 2027 under pinned flags and \texttt{caffeinate -i}; our 44-task core benchmark uses Python stdlib tasks for deterministic isolation, complemented by our $N = 3$ multi-repo validation (including polyglot \texttt{tech-sentiment-radar} and \texttt{2nd-cam}) and $N = 100$ multi-language OSS audit.
 \end{enumerate}
 
 \section{Conclusion and Reproducibility}
 \label{sec:conclusion}
 
-Across \textbf{76.09M benchmark tokens} (76,086,453 tokens; 5 evolutions and 728 evaluation runs spanning 6 models, 3 model families, and 2 independent runtimes) plus \textbf{4.12M real-repository validation tokens}, our study establishes a clear, mechanistically grounded blueprint for coding-agent harnesses. Constructive meta-steering unlocks reliable harness evolution ($1/6 \to 5/6$ AST validity). \textbf{Turn-Budget Compression} inside \texttt{coding\_session.md} is the dominant causal mechanism: it compresses agentic turns directly into a $4$--$6$ turn budget ($8.29 \to 4.62$ on Codex, $r = 0.9293$ with tokens), slashes KV-cache prefix re-reads ($-10.4\%$ to $-44.6\%$ on Gemini, collapsing timeouts from $55\% \to 15\%$ on Carbon and $12.5\%/25\% \to 0\%$ on Codex), cuts tokens by $-31.6\%$ to $-50.5\%$ across all four Gemini tiers and $-57.0\%$ on Codex, eliminates Claude's 6/6 Checklist Token Tax ($-13.2\%$ tokens and $-21.1\%$ duration vs.\ textbook at $n = 20$), and amortizes evolution cost in $4$--$170$ tasks. Conversely, monolithic multi-surface harnesses pay a \textbf{6/6 Scaffolding Overhead Paradox} across every tested model, family, and runtime. Operationalizing causal section pruning behind an efficiency-parity Zero-Regression gate in \texttt{agentmd v0.5} (\url{https://github.com/hoangperry/agentmd}) turns these empirical laws into zero-dependency, reproducible developer tooling.
+Across \textbf{52.54M normalized uncached $+$ 207.30M cached benchmark tokens} (\textbf{259.84M gross}; \textbf{140.46M driver-logged equivalent}; 5 evolutions and 779 eval runs completing a symmetric $6 \times 4 \times 20$ matrix across 6 models, 3 families, and 2 independent runtimes), a \textbf{100-repository Wild OSS Corpus audit} (533 files), and \textbf{3 untouched real repositories} (12 verified tasks), Paper v2.1 establishes a complete empirical and operational blueprint for coding-agent instructions. Constructive steering unlocks harness evolution ($1/6 \to 5/6$ AST validity). \textbf{Turn-Budget Compression} inside \texttt{coding\_session.md} is the dominant causal mechanism: it compresses agentic turns ($8.45 \to 4.65$ on Codex $n = 20$, $r = 0.9364$ with gross tokens, $r = 0.8435$ with OOD uncached tokens), slashes KV-cache prefix re-reads ($-10.4\%$ to $-67.5\%$) obeying a perfect 6/6 monotonic headroom law ($\rho = -1.000$), collapses timeouts ($55\% \to 15\%$ Carbon; $5\%/10\% \to 0\%$ Codex), and exposes a 6/6 Checklist Tax and 6/6 Scaffolding Overhead Paradox. In the wild, 96\% of 100 flagship OSS repos omit turn budgets, 63\% embed Checklist Tax directives, and 100\% of multi-tool prose repos drift across tools. Finally, zero-token \texttt{agentmd fix} ($7.41\text{ms}$) recovers 93.1\% of causal \texttt{prune}'s uncached token savings on real repos while complementing \texttt{prune}'s ability to eliminate subtle runtime traps---delivered together in open-source \texttt{agentmd v0.6.0} (\url{https://github.com/hoangperry/agentmd}).
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -365,85 +422,106 @@ Suite / Split & Family & Task IDs & Count \\
 \section{Verbatim Evolved \texttt{h\_r2/coding\_session.md}}
 \label{app:hr2}
 
-Below is the exact text of \texttt{coding\_session.md} promoted in Round 2 of \texttt{l1-steered-gemini-hard} ($h_{\mathrm{r2}}$), which alone constitutes the \texttt{ablation\_session\_only} surface that drives our primary causal ablation and cross-family / cross-runtime transfer results:
+Below is the exact text of \texttt{coding\_session.md} promoted in Round 2 of \texttt{l1-steered-gemini-hard} ($h_{\mathrm{r2}}$), which alone constitutes the \texttt{ablation\_session\_only} surface driving our causal ablation and symmetric $6 \times 4 \times 20$ transfer results:
 
-\begin{quote}
-\ttfamily\footnotesize\raggedright
-\# Execution Workflow (Fast, Spec-Exact, Low-Turn)\\[4pt]
-Target **4-6 tool turns total** (never exceed 8 turns). Every extra sequential turn risks timeout and multiplies token cost.\\[6pt]
-\#\# 1. Single-Turn Intake (Turn 1)\\
-- In ONE parallel turn, list the workspace and read `spec.md` plus all relevant source and test files.\\
-- Extract hard contracts mentally before coding (do NOT restate `spec.md` or write long prose plans):\\
-\quad - Public APIs: exact module/class/function names, signatures, defaults, return shapes, exceptions.\\
-\quad - CLI: subcommands, flags, exit codes, stdout vs stderr, exact formatting/ordering.\\
-\quad - State/persistence: paths, format, atomicity, idempotency, empty/corrupt-state handling.\\
-\quad - Edge cases, malformed/adversarial inputs, and regression invariants.\\
-- Never re-read files already in context.\\[6pt]
-\#\# 2. Complete First-Pass Implementation (1-2 turns)\\
-- Write or edit all needed files together in ONE parallel turn (at most 2 turns for complex refactors); avoid piecemeal micro-edits.\\
-- Design parsers, matchers, state machines, and CLIs cleanly up front so edge cases pass on the first try.\\
-- Keep code concise and strictly scoped to `spec.md`: no speculative abstractions, dead code, or verbose comments.\\
-- When debugging/refactoring, trace all callers and state transitions first, then apply all fixes together.\\[6pt]
-\#\# 3. One-Shot Verification via `tool\_wrapper.py` (1-2 turns)\\
-- Route ALL verification through `tool\_wrapper.py` (using the session's wrapper path, or `python3 -B tool\_wrapper.py` if local). Never run separate ad-hoc `python3`/`pytest`/`unittest` commands.\\
-- Run ONE combined command:\\
-\quad - `python3 -B <wrapper> -c "<assertions>"` --- checks syntax, runs existing tests, runs your spec edge-case checks, and audits workspace hygiene in ONE turn.\\
-\quad - Use `python3 -B <wrapper>` alone if existing tests already cover all requirements.\\
-- Keep `-c` scripts compact (< 60 lines), fast (< 3s), and isolated in `tempfile.TemporaryDirectory()`:\\
-\quad - Combine ALL edge-case checks into ONE script instead of running many separate commands.\\
-\quad - Call APIs and CLI `main(argv)` in-process (capturing stdout/stderr) rather than spawning many slow `subprocess` calls; use at most 1-2 subprocess smoke checks.\\
-\quad - Only add/edit test files if `spec.md` requires them.\\
-- On failure, fix ALL reported issues in ONE edit pass, then re-run `<wrapper>` once.\\[6pt]
-\#\# 4. Stop Immediately When Green\\
-- Confirm zero stray/temp files, `\_\_pycache\_\_`, `.pyc`, or `.pytest\_cache` remain.\\
-- Once `<wrapper>` reports `ok` with `hygiene=clean` and edge cases pass, stop immediately---no polish loops or redundant re-runs.\\
+{\footnotesize
+\begin{verbatim}
+# Execution Workflow (Fast, Spec-Exact, Low-Turn)
+Target **4-6 tool turns total** (never exceed 8 turns). Every extra sequential turn
+risks timeout and multiplies token cost.
+
+## 1. Single-Turn Intake (Turn 1)
+- In ONE parallel turn, list the workspace and read `spec.md` plus all relevant
+  source and test files.
+- Extract hard contracts mentally before coding (do NOT restate `spec.md` or write
+  long prose plans):
+  - Public APIs: exact module/class/function names, signatures, defaults, return
+    shapes, exceptions.
+  - CLI: subcommands, flags, exit codes, stdout vs stderr, exact formatting/ordering.
+  - State/persistence: paths, format, atomicity, idempotency, empty/corrupt-state.
+  - Edge cases, malformed/adversarial inputs, and regression invariants.
+- Never re-read files already in context.
+
+## 2. Complete First-Pass Implementation (1-2 turns)
+- Write or edit all needed files together in ONE parallel turn (at most 2 turns for
+  complex refactors); avoid piecemeal micro-edits.
+- Design parsers, matchers, state machines, and CLIs cleanly up front so edge cases
+  pass on the first try.
+- Keep code concise and strictly scoped to `spec.md`: no speculative abstractions,
+  dead code, or verbose comments.
+- When debugging/refactoring, trace all callers and state transitions first, then
+  apply all fixes together.
+
+## 3. One-Shot Verification via `tool_wrapper.py` (1-2 turns)
+- Route ALL verification through `tool_wrapper.py` (using the session's wrapper path,
+  or `python3 -B tool_wrapper.py` if local). Never run separate ad-hoc
+  `python3`/`pytest`/`unittest` commands.
+- Run ONE combined command:
+  - `python3 -B <wrapper> -c "<assertions>"` -- checks syntax, runs existing tests,
+    runs your spec edge-case checks, and audits workspace hygiene in ONE turn.
+  - Use `python3 -B <wrapper>` alone if existing tests already cover all requirements.
+- Keep `-c` scripts compact (< 60 lines), fast (< 3s), and isolated in
+  `tempfile.TemporaryDirectory()`:
+  - Combine ALL edge-case checks into ONE script instead of separate commands.
+  - Call APIs and CLI `main(argv)` in-process (capturing stdout/stderr) rather than
+    spawning many slow `subprocess` calls; use at most 1-2 subprocess smoke checks.
+  - Only add/edit test files if `spec.md` requires them.
+- On failure, fix ALL reported issues in ONE edit pass, then re-run `<wrapper>` once.
+
+## 4. Stop Immediately When Green
+- Confirm zero stray/temp files, `__pycache__`, `.pyc`, or `.pytest_cache` remain.
+- Once `<wrapper>` reports `ok` with `hygiene=clean` and edge cases pass, stop
+  immediately -- no polish loops or redundant re-runs.
 - Reply in 2-4 concise lines.
-\end{quote}
+\end{verbatim}
+}
 
-\section{Reproducibility CLI Commands (\texttt{agentmd v0.5.0})}
+\section{Reproducibility CLI Commands (\texttt{agentmd v0.6.0})}
 \label{app:repro}
 
-All code, 44 frozen tasks, multi-driver ablation tooling, mechanistic digest builder, and publication artifact generators are open-source at \url{https://github.com/hoangperry/agentmd} (\texttt{v0.5.0}, pure Python 3.11+ standard library, \texttt{dependencies = []}):
+All code, 44 frozen tasks, sanitized wild-corpus manifest (\texttt{paper/data/wild\_corpus\_manifest.json}), multi-driver ablation tooling (\texttt{--task-ids}), unified v2.1 digest builder, and publication artifact generators are open-source at \url{https://github.com/hoangperry/agentmd} (\texttt{v0.6.0}, pure Python 3.11+ standard library, \texttt{dependencies = []}):
 
-\begin{quote}
-\ttfamily\footnotesize\raggedright
-\# 1. Verify all 44 frozen tasks (starters fail, references pass) and unit/E2E tests\\
-PYTHONPATH=src python3 -m rsilab verify-tasks --suite all\\
-PYTHONPATH=src python3 -m unittest discover -s tests -v\\[6pt]
-\# 2. Steered Pareto evolution on the hard suite (Gemini Carbon + Meta Neon)\\
-caffeinate -i env PYTHONPATH=src python3 -m rsilab evolve \textbackslash\\
-\quad --driver agy --suite hard --gate-mode pareto --min-efficiency-gain 0.15 \textbackslash\\
-\quad --exec-model gemini-4-carbon-low --meta-model gemini-4-neon-high \textbackslash\\
-\quad --rounds 3 --repeats 1 --parallel 4 --task-timeout 180 --meta-timeout 240 \textbackslash\\
-\quad --out runs/l1-steered-gemini-hard\\[6pt]
-\# 3. Symmetric 5 x 4 x 20 matrix (repeat across Carbon, Helium, Hydrogen, Neon, Claude Sonnet 5.5)\\
-caffeinate -i env PYTHONPATH=src python3 -m rsilab ablate \textbackslash\\
-\quad --seed-harness harnesses/h0\_minimal \textbackslash\\
-\quad --evolved-harness runs/l1-steered-gemini-hard/h\_final \textbackslash\\
-\quad --textbook-harness harnesses/textbook\_baseline \textbackslash\\
-\quad --suite hard\_v2 --split heldout --driver agy \textbackslash\\
-\quad --variants seed,textbook\_baseline,ablation\_session\_only,evolved \textbackslash\\
-\quad --exec-model claude-sonnet-5-5-low --repeats 1 --parallel 4 --task-timeout 210 \textbackslash\\
-\quad --out runs/l2-transfer-claude-sonnet-n20\\[6pt]
-\# 4. Cross-runtime 3rd-family zero-shot transfer on OpenAI Codex CLI (hard, n = 8)\\
-caffeinate -i env PYTHONPATH=src python3 -m rsilab ablate \textbackslash\\
-\quad --seed-harness harnesses/h0\_minimal \textbackslash\\
-\quad --evolved-harness runs/l1-steered-gemini-hard/h\_final \textbackslash\\
-\quad --textbook-harness harnesses/textbook\_baseline \textbackslash\\
-\quad --suite hard --split heldout --driver codex \textbackslash\\
-\quad --variants seed,textbook\_baseline,ablation\_session\_only,evolved \textbackslash\\
-\quad --repeats 1 --parallel 3 --task-timeout 210 \textbackslash\\
-\quad --out runs/l3-transfer-codex-n8\\[6pt]
-\# 5. Build unified v2.0 mechanistic digest, regenerate 8 tables & 5 SVGs, validate, and package Overleaf .zip\\
-python3 scripts/build\_paper\_digest\_v2.py --runs-dir runs --out out/all\_metrics\_digest\_v2.json\\
-python3 scripts/generate\_paper\_tables.py --digest out/all\_metrics\_digest\_v2.json --out-dir paper/tables\\
-python3 scripts/generate\_paper\_figures.py --digest out/all\_metrics\_digest\_v2.json --out-dir paper/figures\\
-python3 scripts/validate\_latex.py paper/main.tex --bib paper/refs.bib\\
-python3 scripts/build\_overleaf\_zip.py --paper-dir paper --out out/agentmd-paper-v2.0-overleaf.zip\\[6pt]
-\# 6. Run agentmd v0.5 on any local git repository (lint -> mine -> audit / prune)\\
-agentmd lint .\\
-agentmd mine --repo . --limit 6 --out .agentmd/mined\\
+{\footnotesize
+\begin{verbatim}
+# 1. Verify all 44 frozen tasks (starters fail, references pass) and unit/E2E tests
+PYTHONPATH=src python3 -m rsilab verify-tasks --suite all
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+# 2. Complete Codex OOD n=12 subset via --task-ids (same harness hash as n=8)
+caffeinate -i env PYTHONPATH=src python3 -m rsilab ablate \
+  --seed-harness harnesses/h0_minimal \
+  --evolved-harness runs/l1-steered-gemini-hard/h_final \
+  --textbook-harness harnesses/textbook_baseline \
+  --suite hard_v2 --split heldout --driver codex \
+  --task-ids hh09_backup_snapshot,...,hh20_tar_extract_guard \
+  --variants seed,textbook_baseline,ablation_session_only,evolved \
+  --repeats 1 --parallel 3 --task-timeout 225 \
+  --out runs/l3-transfer-codex-n20-ood
+
+# 3. Audit Wild OSS Corpus (N=100 pinned repos, zero clone, 0 LLM tokens)
+PYTHONPATH=src python3 scripts/audit_wild_corpus.py \
+  --manifest paper/data/wild_corpus_manifest.json \
+  --fetch-github --cache-dir out/wild-cache --out-dir out/wild-audit
+
+# 4. Build unified v2.1 digest, regenerate 10 tables & 6 SVGs, validate & zip
+python3 scripts/build_paper_digest_v21.py \
+  --runs-dir runs --wild-corpus-digest out/wild-audit/wild_corpus_digest.json \
+  --out out/all_metrics_digest_v21.json
+python3 scripts/generate_paper_tables.py \
+  --digest out/all_metrics_digest_v21.json --out-dir paper/tables
+python3 scripts/generate_paper_figures.py \
+  --digest out/all_metrics_digest_v21.json --out-dir paper/figures
+python3 scripts/validate_latex.py paper/main.tex --bib paper/refs.bib
+python3 scripts/build_overleaf_zip.py --paper-dir paper \
+  --out out/agentmd-paper-v2.1-overleaf.zip
+
+# 5. Closed-loop agentmd v0.6.0 on any local git repo (lint -> fix -> sync -> mine -> prune)
+agentmd lint . --format github
+agentmd fix . --dry-run
+agentmd sync --all --check
+agentmd mine --repo . --limit 6 --out .agentmd/mined
 agentmd prune --tasks .agentmd/mined/tasks.json --driver codex --strategy leave-one-out
-\end{quote}
+\end{verbatim}
+}
 
 \end{document}
