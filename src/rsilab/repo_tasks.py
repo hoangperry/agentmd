@@ -281,17 +281,78 @@ def load_repo_manifest(tasks_path: Path) -> RepoManifest:
     )
 
 
+def _assert_no_symlink_ancestors(
+    root: Path,
+    rel: PurePosixPath,
+    *,
+    label: str,
+    include_leaf: bool = False,
+) -> Path:
+    """Walk every ancestor component of `rel` under `root`, rejecting any symlink or root escape."""
+    root_resolved = root.resolve()
+    parts_to_check = rel.parts if include_leaf else rel.parts[:-1]
+    cur = root_resolved
+    for idx, part in enumerate(parts_to_check):
+        cur = cur / part
+        is_last_leaf = include_leaf and (idx == len(parts_to_check) - 1)
+        if cur.is_symlink():
+            raise ValueError(
+                f"Symlink component disallowed in {label}: {cur.relative_to(root_resolved).as_posix()!r}"
+            )
+        if cur.exists():
+            _assert_within_root(root_resolved, cur, label=label)
+            if not is_last_leaf and not cur.is_dir():
+                raise ValueError(
+                    f"Non-directory ancestor in {label}: {cur.relative_to(root_resolved).as_posix()!r}"
+                )
+    out_path = root_resolved / Path(*rel.parts)
+    _assert_within_root(root_resolved, out_path.parent, label=label)
+    return out_path
+
+
+def _safe_mkdir_parents(
+    root: Path,
+    rel: PurePosixPath,
+    *,
+    label: str,
+    create_leaf: bool = False,
+) -> Path:
+    """Create parent directories (and optionally leaf dir) step-by-step without traversing symlinks."""
+    root_resolved = root.resolve()
+    dir_parts = rel.parts if create_leaf else rel.parts[:-1]
+    cur = root_resolved
+    for part in dir_parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(
+                f"Symlink directory traversal disallowed in {label}: {cur.relative_to(root_resolved).as_posix()!r}"
+            )
+        if cur.exists():
+            if not cur.is_dir():
+                raise ValueError(
+                    f"Expected directory in {label}: {cur.relative_to(root_resolved).as_posix()!r}"
+                )
+            _assert_within_root(root_resolved, cur, label=label)
+        else:
+            cur.mkdir(exist_ok=True)
+            _assert_within_root(root_resolved, cur, label=label)
+    out_path = root_resolved / Path(*rel.parts)
+    _assert_within_root(root_resolved, out_path.parent, label=label)
+    return out_path
+
+
 def safe_extract_tar_bytes(tar_bytes: bytes, dest_dir: Path) -> None:
     """Safely extract a tar archive byte stream without ever calling extractall().
 
-    Rejects absolute paths, '..' segments, special device/FIFO entries, and escaping symlinks/hardlinks.
+    Rejects absolute paths, '..' segments, special device/FIFO entries, symlink-traversed
+    ancestors, hardlink-to-symlink attacks, and multi-hop escaping symlinks.
     """
     dest_root = dest_dir.resolve()
     dest_root.mkdir(parents=True, exist_ok=True)
 
     with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:*") as tf:
         members = tf.getmembers()
-        # First pass: validate EVERY entry before touching disk.
+        # First pass: validate EVERY entry statically before touching disk.
         validated: list[tuple[tarfile.TarInfo, PurePosixPath]] = []
         for member in members:
             raw_name = member.name
@@ -332,13 +393,19 @@ def safe_extract_tar_bytes(tar_bytes: bytes, dest_dir: Path) -> None:
 
             validated.append((member, rel))
 
-        # Second pass: materialize validated entries safely.
+        # Second pass: materialize validated entries safely without traversing symlinks.
         for member, rel in validated:
-            out_path = dest_root / Path(*rel.parts)
             if member.isdir():
-                out_path.mkdir(parents=True, exist_ok=True)
+                _assert_no_symlink_ancestors(dest_root, rel, label="tar dir", include_leaf=True)
+                _safe_mkdir_parents(dest_root, rel, label="tar dir", create_leaf=True)
             elif member.isreg():
-                out_path.parent.mkdir(parents=True, exist_ok=True)
+                _assert_no_symlink_ancestors(dest_root, rel, label="tar file", include_leaf=False)
+                out_path = _safe_mkdir_parents(dest_root, rel, label="tar file", create_leaf=False)
+                if out_path.is_symlink():
+                    raise ValueError(
+                        f"Refusing to write regular tar file through symlink: {rel.as_posix()!r}"
+                    )
+                _assert_within_root(dest_root, out_path, label="tar file")
                 extracted = tf.extractfile(member)
                 if extracted is not None:
                     data = extracted.read()
@@ -347,17 +414,60 @@ def safe_extract_tar_bytes(tar_bytes: bytes, dest_dir: Path) -> None:
                     safe_mode = (member.mode & 0o777) | 0o600
                     os.chmod(out_path, safe_mode)
             elif member.issym():
-                out_path.parent.mkdir(parents=True, exist_ok=True)
-                if out_path.exists() or out_path.is_symlink():
+                _assert_no_symlink_ancestors(dest_root, rel, label="tar symlink", include_leaf=False)
+                out_path = _safe_mkdir_parents(dest_root, rel, label="tar symlink", create_leaf=False)
+                if out_path.is_symlink() or out_path.exists():
+                    if out_path.is_dir() and not out_path.is_symlink():
+                        raise ValueError(
+                            f"Refusing to replace directory with symlink: {rel.as_posix()!r}"
+                        )
                     out_path.unlink()
                 os.symlink(member.linkname, out_path)
             elif member.islnk():
-                out_path.parent.mkdir(parents=True, exist_ok=True)
-                link_src = dest_root / Path(*PurePosixPath(member.linkname).parts)
-                if link_src.exists():
-                    if out_path.exists():
-                        out_path.unlink()
-                    os.link(link_src, out_path)
+                _assert_no_symlink_ancestors(dest_root, rel, label="tar hardlink", include_leaf=False)
+                out_path = _safe_mkdir_parents(dest_root, rel, label="tar hardlink", create_leaf=False)
+                link_rel = validate_relative_path(member.linkname, label="tar hardlink target")
+                link_src = _assert_no_symlink_ancestors(
+                    dest_root,
+                    link_rel,
+                    label="tar hardlink target",
+                    include_leaf=True,
+                )
+                if link_src.is_symlink() or not link_src.is_file():
+                    raise ValueError(
+                        f"Disallowed tar hardlink target (must be regular non-symlink file): {member.linkname!r}"
+                    )
+                _assert_within_root(dest_root, link_src, label="tar hardlink target")
+                if out_path.is_symlink() or out_path.exists():
+                    if out_path.is_dir() and not out_path.is_symlink():
+                        raise ValueError(
+                            f"Refusing to replace directory with hardlink: {rel.as_posix()!r}"
+                        )
+                    out_path.unlink()
+                os.link(link_src, out_path)
+
+        # Third pass: mandatory post-extraction walk verifying all real on-disk multi-hop symlinks stay within dest_root.
+        for dirpath, dirnames, filenames in os.walk(dest_root, topdown=True, followlinks=False):
+            cur_dir = Path(dirpath)
+            for entry_name in list(dirnames) + list(filenames):
+                entry_path = cur_dir / entry_name
+                if entry_path.is_symlink():
+                    link_target = os.readlink(entry_path)
+                    rel_entry = entry_path.relative_to(dest_root).as_posix()
+                    if not link_target or os.path.isabs(link_target) or "\x00" in link_target:
+                        raise ValueError(
+                            f"Disallowed extracted symlink: {rel_entry!r} -> {link_target!r}"
+                        )
+                    try:
+                        _assert_within_root(
+                            dest_root,
+                            entry_path,
+                            label=f"extracted symlink {rel_entry!r}",
+                        )
+                    except (RuntimeError, OSError) as exc:
+                        raise ValueError(
+                            f"Unresolvable or cyclic symlink in archive: {rel_entry!r} -> {link_target!r}"
+                        ) from exc
 
 
 def _safe_copy_repo(src_root: Path, dest_dir: Path) -> None:
@@ -471,21 +581,32 @@ def materialize_repo_workspace(
         if peer == manifest.target_file:
             continue
         peer_rel = validate_relative_path(peer, label="peer_files_to_strip")
-        peer_path = dest_dir / Path(*peer_rel.parts)
-        if peer_path.is_file() or peer_path.is_symlink():
-            _assert_within_root(dest_dir, peer_path, label="peer_files_to_strip")
+        peer_path = _assert_no_symlink_ancestors(
+            dest_dir,
+            peer_rel,
+            label="peer_files_to_strip",
+            include_leaf=False,
+        )
+        if peer_path.is_symlink() or peer_path.is_file():
             peer_path.unlink()
             stripped.append(peer)
 
     # Inject candidate Markdown (or remove target_file if candidate_markdown is None).
     target_rel = validate_relative_path(manifest.target_file, label="target_file")
-    target_path = dest_dir / Path(*target_rel.parts)
+    target_path = _assert_no_symlink_ancestors(
+        dest_dir,
+        target_rel,
+        label="target_file",
+        include_leaf=False,
+    )
     if candidate_markdown is None:
-        if target_path.is_file() or target_path.is_symlink():
+        if target_path.is_symlink() or target_path.is_file():
             target_path.unlink()
     else:
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        _assert_within_root(dest_dir, target_path.parent, label="target_file")
+        target_path = _safe_mkdir_parents(dest_dir, target_rel, label="target_file", create_leaf=False)
+        if target_path.is_symlink():
+            target_path.unlink()
+        _assert_within_root(dest_dir, target_path, label="target_file")
         target_path.write_text(candidate_markdown, encoding="utf-8")
 
     # Apply optional task patch_file inside temp copy.

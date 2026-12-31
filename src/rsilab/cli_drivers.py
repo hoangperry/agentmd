@@ -147,7 +147,7 @@ class ClaudeDriver:
         self,
         claude_bin: str = "claude",
         *,
-        safe_mode: bool = False,
+        safe_mode: bool = True,
         effort: str | None = None,
         permission_mode: str = "auto",
     ) -> None:
@@ -1344,7 +1344,7 @@ def get_driver(
     name: str,
     *,
     driver_cmd: str | None = None,
-    safe_mode: bool = False,
+    safe_mode: bool = True,
     effort: str | None = None,
     **kwargs: Any,
 ) -> Driver:

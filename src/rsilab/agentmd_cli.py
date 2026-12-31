@@ -96,9 +96,9 @@ def _add_driver_args(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--safe-mode",
-        action="store_true",
-        default=False,
-        help="Enable --safe-mode when using the Claude driver.",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Run Claude driver with --safe-mode to avoid host ~/.claude leakage (default: enabled; use --no-safe-mode to disable).",
     )
 
 

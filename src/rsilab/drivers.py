@@ -825,7 +825,7 @@ def get_driver(
     name: str,
     *,
     driver_cmd: str | None = None,
-    safe_mode: bool = False,
+    safe_mode: bool = True,
     effort: str | None = None,
     **kwargs: Any,
 ) -> Driver:

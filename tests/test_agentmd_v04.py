@@ -328,6 +328,33 @@ class TestMultiCliDrivers(unittest.TestCase):
         self.assertEqual(out.total_tokens, 350)
         self.assertEqual(out.cost_usd, 0.03)
 
+    def test_claude_driver_safe_mode_default_and_cli_opt_out(self) -> None:
+        default_drv = ClaudeDriver()
+        self.assertTrue(default_drv.safe_mode)
+        self.assertIn("--safe-mode", default_drv.build_command())
+
+        opt_out_drv = ClaudeDriver(safe_mode=False)
+        self.assertFalse(opt_out_drv.safe_mode)
+        self.assertNotIn("--safe-mode", opt_out_drv.build_command())
+
+        reg_default = get_driver("claude")
+        self.assertIsInstance(reg_default, ClaudeDriver)
+        self.assertTrue(reg_default.safe_mode)
+        self.assertIn("--safe-mode", reg_default.build_command())
+
+        reg_opt_out = get_driver("claude", safe_mode=False)
+        self.assertIsInstance(reg_opt_out, ClaudeDriver)
+        self.assertFalse(reg_opt_out.safe_mode)
+        self.assertNotIn("--safe-mode", reg_opt_out.build_command())
+
+        parser = agentmd_cli.build_parser()
+        args_default = parser.parse_args(["audit", "--driver", "claude"])
+        self.assertTrue(args_default.safe_mode)
+        args_no_safe = parser.parse_args(["audit", "--driver", "claude", "--no-safe-mode"])
+        self.assertFalse(args_no_safe.safe_mode)
+        args_explicit = parser.parse_args(["prune", "--driver", "claude", "--safe-mode"])
+        self.assertTrue(args_explicit.safe_mode)
+
     def test_codex_driver_command_and_jsonl_parse(self) -> None:
         drv = CodexDriver(effort="low")
         cmd = drv.build_command(Path("/tmp/ws"), model="gpt-5-codex", mode="auto")
@@ -657,6 +684,134 @@ class TestRepoTasksAndSecurity(unittest.TestCase):
             good_tar = _build_tar([("a.txt", b"hello", None), ("link_a", None, "a.txt")])
             safe_extract_tar_bytes(good_tar, dest)
             self.assertEqual((dest / "a.txt").read_text(encoding="utf-8"), "hello")
+
+    def test_safe_extract_tar_rejects_chained_symlink_escape(self) -> None:
+        """Chained symlink tar escape (a/s1 -> .., a/s1/s2 -> .., a/s1/s2/pwned.txt) must raise and write nothing outside dest."""
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            for name, sym_target in (("a/s1", ".."), ("a/s1/s2", "..")):
+                ti = tarfile.TarInfo(name=name)
+                ti.type = tarfile.SYMTYPE
+                ti.linkname = sym_target
+                tf.addfile(ti)
+            payload = b"escaped!"
+            ti_file = tarfile.TarInfo(name="a/s1/s2/pwned.txt")
+            ti_file.size = len(payload)
+            tf.addfile(ti_file, io.BytesIO(payload))
+
+        with tempfile.TemporaryDirectory() as td:
+            container = Path(td)
+            dest = container / "ws"
+            sentinel = container / "pwned.txt"
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(buf.getvalue(), dest)
+            self.assertFalse(sentinel.exists())
+
+        # Also test direct regular-file write through an existing symlink entry
+        buf_overwrite = io.BytesIO()
+        with tarfile.open(fileobj=buf_overwrite, mode="w") as tf:
+            ti_a = tarfile.TarInfo(name="a.txt")
+            ti_a.size = 4
+            tf.addfile(ti_a, io.BytesIO(b"orig"))
+            ti_sym = tarfile.TarInfo(name="alias.txt")
+            ti_sym.type = tarfile.SYMTYPE
+            ti_sym.linkname = "a.txt"
+            tf.addfile(ti_sym)
+            ti_clobber = tarfile.TarInfo(name="alias.txt")
+            ti_clobber.size = 3
+            tf.addfile(ti_clobber, io.BytesIO(b"bad"))
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "ws"
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(buf_overwrite.getvalue(), dest)
+            self.assertEqual((dest / "a.txt").read_text(encoding="utf-8"), "orig")
+
+    def test_git_archive_multi_hop_symlink_escape_rejected(self) -> None:
+        """Real git archive containing multi-hop symlink chain escaping dest_root must be rejected."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            deep = repo / "d1" / "d2" / "d3"
+            deep.mkdir(parents=True, exist_ok=True)
+            os.symlink("../../..", deep / "s1")
+            os.symlink("d1/d2/d3/s1/../../..", repo / "escape_link")
+            _git(repo, "add", "d1/d2/d3/s1", "escape_link")
+            _git(repo, "commit", "-q", "-m", "test: multi-hop symlink chain")
+
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            with self.assertRaises(ValueError):
+                materialize_repo_workspace(
+                    manifest,
+                    manifest.tasks[0],
+                    root / "extracted_ws",
+                    candidate_markdown="# Candidate\n",
+                )
+
+    def test_safe_extract_tar_rejects_hardlink_to_or_via_symlink(self) -> None:
+        """Hardlinks targeting a symlink or traversing a symlink ancestor must be rejected."""
+        # Case 1: hardlink directly targeting a symlink
+        buf1 = io.BytesIO()
+        with tarfile.open(fileobj=buf1, mode="w") as tf:
+            ti_a = tarfile.TarInfo(name="a.txt")
+            ti_a.size = 2
+            tf.addfile(ti_a, io.BytesIO(b"hi"))
+            ti_sym = tarfile.TarInfo(name="sym_a")
+            ti_sym.type = tarfile.SYMTYPE
+            ti_sym.linkname = "a.txt"
+            tf.addfile(ti_sym)
+            ti_hl = tarfile.TarInfo(name="hl_to_sym")
+            ti_hl.type = tarfile.LNKTYPE
+            ti_hl.linkname = "sym_a"
+            tf.addfile(ti_hl)
+
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(buf1.getvalue(), Path(td) / "ws1")
+
+        # Case 2: hardlink whose source traverses a symlink ancestor
+        buf2 = io.BytesIO()
+        with tarfile.open(fileobj=buf2, mode="w") as tf:
+            ti_a = tarfile.TarInfo(name="a.txt")
+            ti_a.size = 2
+            tf.addfile(ti_a, io.BytesIO(b"hi"))
+            ti_sym = tarfile.TarInfo(name="sub/s1")
+            ti_sym.type = tarfile.SYMTYPE
+            ti_sym.linkname = ".."
+            tf.addfile(ti_sym)
+            ti_hl = tarfile.TarInfo(name="hl_via_sym")
+            ti_hl.type = tarfile.LNKTYPE
+            ti_hl.linkname = "sub/s1/a.txt"
+            tf.addfile(ti_hl)
+
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(ValueError):
+                safe_extract_tar_bytes(buf2.getvalue(), Path(td) / "ws2")
+
+    def test_materialize_replaces_intraproject_symlink_target_without_clobbering(self) -> None:
+        """Intra-repo symlink AGENTS.md -> README.md must be replaced cleanly without modifying README.md."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = _make_temp_git_repo(root)
+            readme_body = "# Original README\nKeep me intact.\n"
+            (repo / "README.md").write_text(readme_body, encoding="utf-8")
+            (repo / "AGENTS.md").unlink()
+            os.symlink("README.md", repo / "AGENTS.md")
+            _git(repo, "add", "README.md", "AGENTS.md")
+            _git(repo, "commit", "-q", "-m", "chore: symlink AGENTS.md to README.md")
+
+            mpath = _write_manifest(repo, root / "tasks.json", include_heldout=False)
+            manifest = load_repo_manifest(mpath)
+            ws = root / "ws"
+            materialize_repo_workspace(
+                manifest,
+                manifest.tasks[0],
+                ws,
+                candidate_markdown="# Candidate Only\n",
+            )
+            self.assertFalse((ws / "AGENTS.md").is_symlink())
+            self.assertEqual((ws / "AGENTS.md").read_text(encoding="utf-8"), "# Candidate Only\n")
+            self.assertEqual((ws / "README.md").read_text(encoding="utf-8"), readme_body)
 
     def test_copytree_fallback_rejects_escaping_symlink(self) -> None:
         with tempfile.TemporaryDirectory() as td:
